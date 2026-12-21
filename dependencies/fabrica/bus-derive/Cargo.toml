@@ -1,0 +1,16 @@
+[package]
+name = "bus-derive"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Derives bus registration for a model's data structures."
+
+[lib]
+proc-macro = true
+
+# syn and quote are the only way to write a derive macro; they are build-time
+# only and do not enter the shipped binary.
+[dependencies]
+syn = { version = "2", features = ["full"] }
+quote = "1"
+proc-macro2 = "1"

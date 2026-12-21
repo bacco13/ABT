@@ -1,0 +1,16 @@
+[package]
+name = "fabrica"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Models, their data bus, and the machinery around them."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/111-simulations/fabrica"
+keywords = ["simulation", "modelling", "derivatives"]
+categories = ["simulation", "science"]
+
+# Forward-mode automatic differentiation.
+[dependencies]
+prodeodiff = { path = "../prodeo-diff" } 
+bus-derive = { path = "bus-derive" }
+

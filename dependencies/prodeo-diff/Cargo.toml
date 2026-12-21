@@ -1,0 +1,25 @@
+[package]
+name = "prodeodiff"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Forward-mode automatic differentiation with a fixed number of directions."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/111-simulations/prodeo-diff"
+keywords = ["automatic-differentiation", "derivatives", "simulation"]
+categories = ["mathematics", "science"]
+
+# No dependencies by default: the gradient is an array and the operations are
+# written out. `num-traits` and the algebra traits are optional, and buy the
+# impls that let an active value be another library's scalar — the role
+# `Eigen::NumTraits` plays for the C++.
+[dependencies]
+num-traits = { version = "0.2", optional = true }
+simba = { version = "0.8", optional = true, default-features = false }
+approx = { version = "0.5", optional = true, default-features = false }
+
+[features]
+default = []
+num-traits = ["dep:num-traits"]
+nalgebra = ["num-traits", "dep:simba", "dep:approx"]
+
