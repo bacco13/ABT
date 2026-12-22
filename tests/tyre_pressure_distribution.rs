@@ -297,3 +297,69 @@ fn check_force_tangents(clt: bool) {
         }
     }
 }
+
+#[test]
+fn uniform_membrane_pressure_preserves_footprint_and_load_with_shell_mechanics() {
+    for corner in [Corner::FrontLeft, Corner::RearLeft] {
+        let mut setup = ConfigurationParser::from_json(include_str!(
+            "../examples/shell_flattening_smoothness_setup.json"
+        ))
+        .unwrap();
+        let mut projected = Tyre::<NaturalShape>::at_corner(corner);
+        let mut projected_bus = Bus::new::<Fast>(VehicleBus::default());
+        projected.parametrise(&mut projected_bus, &setup);
+        setup.set(
+            &format!("tyres.{}.use_uniform_membrane_pressure", corner.name()),
+            1.0,
+        );
+        let mut membrane = Tyre::<NaturalShape>::at_corner(corner);
+        let mut membrane_bus = Bus::new::<Fast>(VehicleBus::default());
+        membrane.parametrise(&mut membrane_bus, &setup);
+        for fz in [2000.0, 5000.0, 8000.0, 10360.0] {
+            for gamma in [0.0_f64, 3.0, -3.0] {
+                for bus in [&mut projected_bus, &mut membrane_bus] {
+                    let d = bus.data_mut().tyres.at_mut(corner);
+                    d.f_z = fz;
+                    d.camber = gamma.to_radians();
+                    d.u = 28.0;
+                    d.omega = d.u / d.r;
+                    d.r_loaded = d.r - fz / d.k_z;
+                }
+                projected.kinematics(&mut projected_bus);
+                membrane.kinematics(&mut membrane_bus);
+                projected.contact_patch(&mut projected_bus);
+                membrane.contact_patch(&mut membrane_bus);
+                let a = projected_bus.data().tyres.at(corner);
+                let b = membrane_bus.data().tyres.at(corner);
+                assert_eq!(a.contact_patch_area, b.contact_patch_area);
+                assert_eq!(a.contact_patch_width, b.contact_patch_width);
+                assert_eq!(a.contact_patch_length, b.contact_patch_length);
+                let passage = membrane.contact_patch.passage::<Fast>(b);
+                let mean = fz / b.contact_patch_area;
+                assert!(
+                    (passage.ribs.iter().map(|r| r.normal_force).sum::<f64>() - fz).abs() < 1e-7
+                );
+                assert!(passage
+                    .ribs
+                    .iter()
+                    .all(|r| (r.mean_contact_pressure() - mean).abs() < 1e-6));
+                membrane.compound(&mut membrane_bus);
+                let panels = membrane.contact_stresses(&mut membrane_bus);
+                let b = membrane_bus.data().tyres.at(corner);
+                assert_eq!(panels.len(), 16 * 16);
+                let force = panels
+                    .iter()
+                    .map(|p| p.pressure * p.length * p.width)
+                    .sum::<f64>();
+                assert!((force - fz).abs() < 1e-7);
+                assert!(panels.iter().any(|p| p.flattening_x.abs() > 1e-8));
+                assert!(panels.iter().any(|p| p.flattening_y.abs() > 1e-8));
+                // Panel means at equal x/a are identical across the width.
+                // The central two panels of a quartic law are nearly 1.25*p.
+                let mean = fz / b.contact_patch_area;
+                let peak = panels.iter().map(|p| p.pressure).fold(0.0_f64, f64::max);
+                assert!(peak > 1.24 * mean && peak <= 1.25 * mean);
+            }
+        }
+    }
+}

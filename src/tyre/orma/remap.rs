@@ -1,5 +1,5 @@
-//! Conservative transfer from the reduced shell to equal-width moving brush rows.
-use super::{ContactPassage, ContactRib};
+//! Conservative transfer from the reduced shell to moving brush rows.
+use super::{ContactPassage, ContactRib, LateralMesh};
 use prodeodiff::Scalar;
 
 const PRESSURE_NODES: usize = 25;
@@ -183,6 +183,7 @@ pub(super) fn moving_rows<V: Scalar, const N: usize>(
     band: V,       // normal closure uncertainty from the longitudinal spacing
     area_limit: V, // Fz / inflation pressure
     count: usize,
+    mesh: Option<&LateralMesh>,
 ) -> (ContactPassage<V>, V, V) {
     let c = V::from_f64;
     let reach: Vec<_> = closure
@@ -277,7 +278,6 @@ pub(super) fn moving_rows<V: Scalar, const N: usize>(
     };
     let left = lateral_moment / lateral_width - c(0.5) * lateral_width;
     let row_step = lateral_width / c(count as f64);
-    let width = row_step * dy / cos;
     let mut max_length = V::ZERO;
     let right = left + lateral_width;
     let mut lateral = Vec::with_capacity(shell_rows.len());
@@ -292,7 +292,14 @@ pub(super) fn moving_rows<V: Scalar, const N: usize>(
         lateral.push((centre, base, integral, V::ZERO));
     }
     for row in 0..count {
-        let edge = left + c((row + 1) as f64) * row_step;
+        let (edge, step) = mesh.map_or_else(
+            || (left + c((row + 1) as f64) * row_step, row_step),
+            |mesh| {
+                let [lo, hi] = mesh.bounds(row);
+                (left + lateral_width * c(hi), lateral_width * c(hi - lo))
+            },
+        );
+        let width = step * dy / cos;
         let mut mass = [V::ZERO; PRESSURE_NODES];
         let mut area = V::ZERO;
         for (source, (centre, base, integral, previous)) in shell_rows.iter().zip(&mut lateral) {
@@ -313,7 +320,7 @@ pub(super) fn moving_rows<V: Scalar, const N: usize>(
         }
         let length = area * area_scale / width;
         let normal_force = mass.iter().copied().fold(V::ZERO, |sum, f| sum + f);
-        let center = (edge - c(0.5) * (row_step + c((closure.len() - 1) as f64))) * dy;
+        let center = (edge - c(0.5) * (step + c((closure.len() - 1) as f64))) * dy;
         max_length = max_length.max(length);
         passage.ribs.push(ContactRib {
             center,

@@ -1,6 +1,6 @@
 //! Tension-dominated limit of a periodic belt on radial casing support.
 //! All quantities are per unit tread width until integrated over a rib.
-use super::ContactRib;
+use super::{ContactRib, LateralMesh};
 use crate::bus::CACHED_CONTACT_RIBS;
 use prodeodiff::Scalar;
 
@@ -39,8 +39,9 @@ pub(super) enum NormalLaw<V> {
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct FootprintTolerance {
-    pub load_relative: f64, // [-] relative normal-load residual
-    pub edge_step_m: f64,   // [m] shoulder edge convergence
+    pub load_relative: f64,         // [-] relative normal-load residual
+    pub edge_step_m: f64,           // [m] shoulder edge convergence
+    pub shoulder_transition_m: f64, // [m] half-width of optional shoulder engagement rounding
 }
 
 impl Default for FootprintTolerance {
@@ -48,6 +49,7 @@ impl Default for FootprintTolerance {
         Self {
             load_relative: 1.0e-14,
             edge_step_m: 1.0e-13,
+            shoulder_transition_m: 0.0,
         }
     }
 }
@@ -199,6 +201,31 @@ impl<V: Scalar> SectionPatch<V> {
         mid
     }
 
+    /// Smooth clipping of the material contact edge near an engaged shoulder.
+    /// Effective depth [m] = depth - rounded_positive(depth - shoulder_drop).
+    /// This only removes a narrow sliver adjacent to the edge; the section
+    /// loading still uses the actual depth. Rate is d(effective depth)/d(depth).
+    fn edge_depth(&self, depth: V, side: f64) -> (V, V) {
+        let eps = V::from_f64(self.tolerance.shoulder_transition_m);
+        if !self.project_road_area || eps <= V::ZERO {
+            return (depth, V::ONE);
+        }
+        let drop = self.crown_terms(V::from_f64(side) * self.half_width).0;
+        let delta = depth - drop;
+        if delta <= -eps {
+            return (depth, V::ONE);
+        }
+        if delta >= eps {
+            return (drop, V::ZERO);
+        }
+        let c = V::from_f64;
+        let t = (delta + eps) / (c(2.0) * eps);
+        let t2 = t * t;
+        let q = c(2.0) * eps * t2 * t * (V::ONE - c(0.5) * t);
+        let rate = V::ONE - t2 * (c(3.0) - c(2.0) * t);
+        (depth - q, rate)
+    }
+
     /// Left/right support edges [m], roots of g(y)=depth clipped to belt width.
     /// A bracketed primal root selects support and Newton corrections carry AD.
     fn edges(&self, depth: V, centre: V) -> (V, V) {
@@ -208,6 +235,7 @@ impl<V: Scalar> SectionPatch<V> {
         let primal = self.primal();
         let edge = |side: f64| {
             let outside = side * primal.half_width;
+            let depth = self.edge_depth(depth, side).0;
             let target = depth.to_f64();
             let gap = |y| primal.crown_terms(y).0 - target;
             if gap(outside) <= 0.0 {
@@ -448,12 +476,13 @@ impl<V: Scalar> SectionPatch<V> {
                         let y = V::from_f64(edge);
                         let (drop, slope, _) = self.crown_terms(y);
                         let rate = V::from_f64(1.0 / slope.to_f64());
+                        let (edge_depth, depth_rate) = self.edge_depth(h, side);
                         let residual = if keep_accepted_root {
-                            c(drop.to_f64()) - drop
+                            edge_depth - c(edge_depth.to_f64()) + c(drop.to_f64()) - drop
                         } else {
-                            h - drop
+                            edge_depth - drop
                         };
-                        (y + residual * rate, rate)
+                        (y + residual * rate, rate * depth_rate)
                     }
                 };
                 let (left, left_rate) = edge_at(balance.left, -1.0);
@@ -723,6 +752,58 @@ impl<V: Scalar> SectionPatch<V> {
         normalized_ribs(ribs, force)
     }
 
+    /// Reintegrate the already solved footprint over shoulder-refined ribs.
+    /// The original normal closure (depth and edges [m]) is unchanged.
+    /// Each chord is the cell area divided by its own width; rescaling the
+    /// quadrature sums preserves the original total area [m²] and Fz [N].
+    pub(super) fn refine_ribs(
+        &self,
+        depth: V,
+        force: V,
+        uniform: Vec<ContactRib<V>>,
+        mesh: &LateralMesh,
+    ) -> Vec<ContactRib<V>> {
+        let Some(first) = uniform.first() else {
+            return uniform;
+        };
+        assert_eq!(
+            mesh.count(),
+            uniform.len(),
+            "reparametrise after changing nrows"
+        );
+        let c = V::from_f64;
+        let last = uniform.last().unwrap();
+        let left = first.center - c(0.5) * first.width;
+        let right = last.center + c(0.5) * last.width;
+        let span = right - left;
+        let area = uniform.iter().fold(V::ZERO, |sum, rib| sum + rib.area());
+        let peak = self.peak_length_for_taper(depth, self.centre());
+        let ribs = (0..mesh.count())
+            .map(|i| {
+                let [lo, hi] = mesh.bounds(i);
+                let a = left + span * c(lo);
+                let b = left + span * c(hi);
+                let width = span * c(hi - lo);
+                let (area, load) = self.integrate(depth, a, b, peak);
+                ContactRib {
+                    center: c(0.5) * (a + b),
+                    width,
+                    length: area / width,
+                    normal_force: load,
+                }
+            })
+            .collect();
+        let mut ribs = normalized_ribs(ribs, force);
+        let new_area = ribs.iter().fold(V::ZERO, |sum, rib| sum + rib.area());
+        if new_area > V::ZERO {
+            let scale = area / new_area;
+            for rib in &mut ribs {
+                rib.length = rib.length * scale;
+            }
+        }
+        ribs
+    }
+
     pub fn outline(&self, depth: V, force: V, count: usize, ribs: usize) -> Vec<(V, V, V)> {
         let centre = self.centre();
         let (left, right) = self.edges(depth, centre);
@@ -839,6 +920,7 @@ impl SectionPatch<f64> {
         }
         let edge = |side: f64, seed: Option<f64>| {
             let shoulder = side * self.half_width;
+            let depth = self.edge_depth(depth, side).0;
             if self.crown_terms(shoulder).0 <= depth {
                 return Some(shoulder);
             }
@@ -882,7 +964,9 @@ impl SectionPatch<f64> {
         let (left, right) = self.trial_edges(depth, centre, previous);
         let edge_rate = |y: f64| {
             if y.abs() < self.half_width {
-                1.0 / self.crown_terms(y).1
+                self.edge_depth(depth, if y < centre { -1.0 } else { 1.0 })
+                    .1
+                    / self.crown_terms(y).1
             } else {
                 0.0
             }
@@ -1023,6 +1107,31 @@ mod tests {
             tolerance: FootprintTolerance::default(),
             project_road_area: false,
             nested_scalar: false,
+        }
+    }
+
+    #[test]
+    fn shoulder_rounding_matches_value_and_slope_at_both_ends() {
+        type Ad = Tangent<f64, 1>;
+        let mut p = patch(Ad::c(0.0), Ad::c(60_000.0));
+        p.project_road_area = true;
+        p.tolerance.shoulder_transition_m = 0.0003;
+        let eps = p.tolerance.shoulder_transition_m;
+        let drop = Ad::value(p.crown_terms(p.half_width).0);
+        let evaluate = |offset: f64| {
+            let mut d = Ad::c(drop + offset);
+            Ad::seed(&mut d, 0);
+            let (effective, rate) = p.edge_depth(d, 1.0);
+            assert!((Ad::derivative(effective, 0) - Ad::value(rate)).abs() < 1e-12);
+            (Ad::value(effective), Ad::derivative(effective, 0))
+        };
+        assert_eq!(evaluate(-2.0 * eps), (drop - 2.0 * eps, 1.0));
+        assert_eq!(evaluate(2.0 * eps), (drop, 0.0));
+        for offset in [-eps, eps] {
+            let a = evaluate(offset - 1e-10);
+            let b = evaluate(offset + 1e-10);
+            assert!((a.0 - b.0).abs() < 3e-10);
+            assert!((a.1 - b.1).abs() < 1e-10);
         }
     }
 

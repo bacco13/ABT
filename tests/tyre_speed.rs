@@ -1,7 +1,7 @@
 //! Pressure and brush checks at runtime with the construction-based tyre.
 
 use fabrica::{Bus, ConfigurationParser, ModelType, Passive, SubModel, Tangent};
-use pneumos::tyre::{Forma, Pneumos};
+use pneumos::pneumos::{Forma, Pneumos};
 use pneumos::{Corner, VehicleBus};
 
 type Fast = Passive<f64>;

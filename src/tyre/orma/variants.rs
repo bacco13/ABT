@@ -100,6 +100,21 @@ impl OrmaShell {
             .expect("construction contact has a section")
     }
 
+    /// Diagnostic nominal passage and material displacement profiles under
+    /// normal loading alone. Use the same unrolled pressure and shell
+    /// compliance as the production force stage, without a brush traversal.
+    /// The caller must first evaluate kinematics and vertical force.
+    pub fn normal_load_flattening_passage<M: ModelType>(
+        &self,
+        data: &mut TyreData<M>,
+    ) -> Option<ContactPassage<M::Value>> {
+        let flattening = self.0.shell_projection()?.flattening.as_ref()?;
+        let mut passage = self.force_passage::<M>(data, None);
+        let field = normal_load_field::<M, true>(&self.0, flattening, data, &passage)?;
+        passage.shell_flattening = Some(flattening.profiles(field, &passage));
+        Some(passage)
+    }
+
     pub fn midspan_pressure<M: ModelType>(
         &self,
         data: &TyreData<M>,
@@ -236,17 +251,33 @@ fn deform<M: ModelType, const CONSTRUCTION: bool>(
     // roll. Their displacement fields are superposed in the brush kinematics.
     let flattening = contact.shell_projection().and_then(|shell| shell.flattening.as_ref());
     let field = flattening.and_then(|flattening| {
-        contact.build_section::<M, CONSTRUCTION>(data).map(|section| {
-            flattening.field(&passage, &contact.longitudinal_pressure,
-                section.radius, section.half_width, section.crown,
-                [section.camber_sin, section.camber_cos])
-        })
+        normal_load_field::<M, CONSTRUCTION>(contact, flattening, data, &passage)
     });
     let mut passage = deform_roll::<M, CONSTRUCTION>(contact, data, passage, compound, belt_width);
     if let (Some(flattening), Some(field)) = (flattening, field) {
         passage.shell_flattening = Some(flattening.profiles(field, &passage));
     }
     passage
+}
+
+/// Reconstruct the normal-loaded Fourier field using the nominal passage;
+/// its load harmonics and reference-tangent response are identical for the
+/// production brush and the standalone normal-load diagnostic.
+fn normal_load_field<M: ModelType, const CONSTRUCTION: bool>(
+    contact: &ContactPatch,
+    flattening: &super::projection::flattening::ShellFlattening,
+    data: &TyreData<M>,
+    passage: &ContactPassage<M::Value>,
+) -> Option<super::projection::flattening::FlatteningField<M::Value>> {
+    let section = contact.build_section::<M, CONSTRUCTION>(data)?;
+    Some(flattening.field(
+        passage,
+        &contact.longitudinal_pressure,
+        section.radius,
+        section.half_width,
+        section.crown,
+        [section.camber_sin, section.camber_cos],
+    ))
 }
 
 fn deform_roll<M: ModelType, const CONSTRUCTION: bool>(

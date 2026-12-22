@@ -17,6 +17,10 @@ struct Rig<M: ModelType<Scalar = f64>> {
 }
 impl<M: ModelType<Scalar = f64>> Rig<M> {
     fn new(x: bool, y: bool) -> Self {
+        Self::with_mesh(x, y, 0.0)
+    }
+
+    fn with_mesh(x: bool, y: bool, refinement: f64) -> Self {
         let mut setup = ConfigurationParser::from_json(include_str!("../setup_01.json")).unwrap();
         setup.set("tyres.fl.shell_flattening_x", if x { 1.0 } else { 0.0 });
         setup.set("tyres.fl.shell_flattening_y", if y { 1.0 } else { 0.0 });
@@ -24,6 +28,12 @@ impl<M: ModelType<Scalar = f64>> Rig<M> {
         setup.set("tyres.fl.use_shell_contact_roll", 0.0);
         setup.set("tyres.fl.eps_gamma_x", 1.0);
         setup.set("tyres.fl.eps_gamma_y", 1.0);
+        if refinement > 0.0 {
+            setup.set("tyres.fl.nrows", 16.0);
+            setup.set("tyres.fl.nnodes_x", 16.0);
+            setup.set("tyres.fl.brush_adaptive_mesh", 0.0);
+            setup.set("tyres.fl.rib_shoulder_refinement", refinement);
+        }
         let mut tyre = Pneumos::at_corner(CORNER);
         let mut bus = Bus::new::<M>(VehicleBus::default());
         tyre.parametrise(&mut bus, &setup);
@@ -88,6 +98,50 @@ fn normal_shell_transport_retains_camber_derivative() {
     active.evaluate(gamma, 5000.0);
     let derivative = Ad::derivative(active.bus.data().tyres.at(CORNER).f_y_brush, 0);
     let step = 1e-6; // [rad]
+    passive.evaluate(angle + step, 5000.0);
+    let plus = passive.bus.data().tyres.at(CORNER).f_y_brush;
+    passive.evaluate(angle - step, 5000.0);
+    let minus = passive.bus.data().tyres.at(CORNER).f_y_brush;
+    let fd = (plus - minus) / (2.0 * step);
+    assert!((derivative - fd).abs() < 0.02 * fd.abs().max(1.0),
+        "AD={derivative} FD={fd}");
+}
+
+
+#[test]
+fn shoulder_refined_mesh_conserves_normal_load_and_uniform_longitudinal_steps() {
+    let mut rig = Rig::<Fast>::with_mesh(true, true, 0.65);
+    let panels = rig.evaluate(0.0, 9000.0);
+    let ribs = panels.chunks_exact(16);
+    assert!(ribs.remainder().is_empty());
+    let widths: Vec<_> = ribs.map(|rib| {
+        let first = &rib[0];
+        assert!(rib.iter().all(|p| (p.length - first.length).abs() < 1e-12));
+        assert!(rib.iter().all(|p| (p.width - first.width).abs() < 1e-12));
+        first.width
+    }).collect();
+    assert_eq!(widths.len(), 16);
+    assert!(widths[0] < widths[7]);
+    for (a, b) in widths.iter().zip(widths.iter().rev()) {
+        assert!((a - b).abs() < 1e-12);
+    }
+    let fz: f64 = panels.iter().map(|p| p.pressure * p.length * p.width).sum();
+    let d = rig.bus.data().tyres.at(CORNER);
+    assert!((fz - d.f_z).abs() < 1e-6 * d.f_z);
+    assert!((widths.iter().sum::<f64>() - d.contact_patch_width).abs() < 1e-10);
+    assert!(d.f_y_brush.abs() < 1e-6);
+}
+
+#[test]
+fn shoulder_refinement_retains_camber_derivatives() {
+    let mut active = Rig::<Ad>::with_mesh(true, true, 0.65);
+    let mut passive = Rig::<Fast>::with_mesh(true, true, 0.65);
+    let angle = 2.3_f64.to_radians();
+    let mut gamma = Ad::c(angle);
+    Ad::seed(&mut gamma, 0);
+    active.evaluate(gamma, 5000.0);
+    let derivative = Ad::derivative(active.bus.data().tyres.at(CORNER).f_y_brush, 0);
+    let step = 1e-6;
     passive.evaluate(angle + step, 5000.0);
     let plus = passive.bus.data().tyres.at(CORNER).f_y_brush;
     passive.evaluate(angle - step, 5000.0);

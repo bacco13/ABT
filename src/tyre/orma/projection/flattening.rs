@@ -13,7 +13,6 @@ const PRESSURE_CELLS: usize = 12;
 pub(crate) struct ShellFlattening {
     /// [m/N] radial, axial and circumferential modal compliance.
     blocks: Vec<Vec<Block>>,
-    half_width: f64, // [m]
     enabled: [bool; 2],
 }
 
@@ -51,14 +50,16 @@ impl ShellFlattening {
             .map(|i| {
                 let left = -half_width + i as f64 * width;
                 let right = left + width;
-                let mut w: Vec<_> = strips.iter()
+                let mut w: Vec<_> = strips
+                    .iter()
                     .map(|s| (right.min(s.right) - left.max(s.left)).max(0.0))
                     .collect();
                 let sum: f64 = w.iter().sum();
                 assert!(sum > 0.0, "empty shell flattening band");
                 w.iter_mut().for_each(|v| *v /= sum);
                 w
-            }).collect();
+            })
+            .collect();
         let mut blocks = vec![vec![[[0.0; 3]; 3]; modes + 1]; BANDS * BANDS];
         for i in 0..BANDS {
             for j in 0..BANDS {
@@ -76,19 +77,45 @@ impl ShellFlattening {
                 }
             }
         }
-        Self { blocks, half_width, enabled }
+        Self { blocks, enabled }
     }
 
-    /// Linear interpolation of a material coordinate between band centres.
-    /// The same weights distribute load and sample displacement (reciprocity).
-    fn bands<V: Scalar>(&self, y: V, live_half_width: V) -> [(usize, V); 2] {
-        let reference_y = y / live_half_width * V::from_f64(self.half_width);
-        let index = ((reference_y / V::from_f64(self.half_width) + V::ONE)
-            * V::from_f64(BANDS as f64 * 0.5) - V::from_f64(0.5))
-            .max(V::ZERO).min(V::from_f64((BANDS - 1) as f64));
-        let lo = (index.to_f64() as usize).min(BANDS - 2);
-        let fraction = index - V::from_f64(lo as f64);
-        [(lo, V::ONE - fraction), (lo + 1, fraction)]
+    /// Average the piecewise-linear material-band basis over one finite rib.
+    ///
+    /// The basis is extended constantly beyond the outer band centres.
+    /// A moving rib therefore preserves total normal load and has a
+    /// continuous first derivative when either rib edge crosses a band.
+    /// The same weights distribute force [N] and recover displacement [m],
+    /// preserving reciprocity of the condensed compliance.
+    fn bands<V: Scalar>(&self, y: V, width: V, live_half_width: V) -> [V; BANDS] {
+        let c = V::from_f64;
+        let scale = c(BANDS as f64 * 0.5) / live_half_width; // [1/m]
+        let centre = y * scale + c((BANDS - 1) as f64 * 0.5); // [-]
+        let span = (width * scale).max(c(1.0e-9)); // [-]
+        let left = centre - c(0.5) * span;
+        let right = centre + c(0.5) * span;
+        // Primitive of clamp(t, 0, 1), dimensionless. It is C1 at
+        // both ends of each linear interpolation ramp.
+        let primitive = |t: V| {
+            if t <= V::ZERO {
+                V::ZERO
+            } else if t >= V::ONE {
+                t - c(0.5)
+            } else {
+                c(0.5) * t * t
+            }
+        };
+        let mut previous = V::ONE;
+        std::array::from_fn(|i| {
+            let next = if i + 1 == BANDS {
+                V::ZERO
+            } else {
+                (primitive(right - c(i as f64)) - primitive(left - c(i as f64))) / span
+            };
+            let weight = previous - next;
+            previous = next;
+            weight
+        })
     }
 
     /// Resolve the actual rib pressure into normal-load harmonics [N],
@@ -109,18 +136,25 @@ impl ShellFlattening {
         let [sg, cg] = camber;
         let mut loads = vec![vec![[V::ZERO; 3]; modes]; BANDS];
         for (i, rib) in passage.ribs.iter().enumerate() {
-            if rib.length <= V::ZERO || rib.normal_force <= V::ZERO { continue; }
+            if rib.length <= V::ZERO || rib.normal_force <= V::ZERO {
+                continue;
+            }
             let step = rib.length / c(PRESSURE_CELLS as f64);
             let mut weights = [V::ZERO; PRESSURE_CELLS];
             for (k, weight) in weights.iter_mut().enumerate() {
                 let lo = c(2.0 * k as f64 / PRESSURE_CELLS as f64 - 1.0);
                 let hi = lo + c(2.0 / PRESSURE_CELLS as f64);
                 let x = (lo + hi) * rib.length * c(0.25);
-                *weight = passage.resolved_node_pressure(i, x, step)
-                    .unwrap_or_else(|| rib.mean_contact_pressure() * pressure.average_between(lo, hi));
+                *weight = passage
+                    .resolved_node_pressure(i, x, step)
+                    .unwrap_or_else(|| {
+                        rib.mean_contact_pressure() * pressure.average_between(lo, hi)
+                    });
             }
             let total = weights.iter().fold(V::ZERO, |a, b| a + *b);
-            if total <= V::ZERO { continue; }
+            if total <= V::ZERO {
+                continue;
+            }
             let mut drive = vec![[V::ZERO; 3]; modes];
             for (k, weight) in weights.iter().enumerate() {
                 let x = (c(k as f64 + 0.5) - c(PRESSURE_CELLS as f64 * 0.5)) * step;
@@ -135,9 +169,18 @@ impl ShellFlattening {
                     (sn, cn) = (sn * q + cn * s, cn * q - sn * s);
                 }
             }
-            for (band, weight) in self.bands(rib.center, half_width) {
+            for (band, weight) in self
+                .bands(rib.center, rib.width, half_width)
+                .into_iter()
+                .enumerate()
+            {
+                if weight == V::ZERO {
+                    continue;
+                }
                 for (target, source) in loads[band].iter_mut().zip(&drive) {
-                    for k in 0..3 { target[k] = target[k] + weight * source[k]; }
+                    for k in 0..3 {
+                        target[k] = target[k] + weight * source[k];
+                    }
                 }
             }
         }
@@ -147,31 +190,63 @@ impl ShellFlattening {
                 for (n, coeff) in result.iter_mut().enumerate() {
                     let block = &self.blocks[i * BANDS + j][n];
                     for a in 0..3 {
-                        for b in 0..3 { coeff[a] = coeff[a] + c(block[a][b]) * load[n][b]; }
+                        for b in 0..3 {
+                            coeff[a] = coeff[a] + c(block[a][b]) * load[n][b];
+                        }
                     }
                 }
             }
         }
-        FlatteningField { response, radius, half_width, crown, camber }
+        FlatteningField {
+            response,
+            radius,
+            half_width,
+            crown,
+            camber,
+        }
     }
 
     /// Sample the normal-load response at the final rolling passage ribs.
     /// Shear-induced roll can redistribute the final brush pressure, but does
     /// not feed back into the normal-load shell compliance reconstruction.
     pub(crate) fn profiles<V: Scalar>(
-        &self, field: FlatteningField<V>, passage: &ContactPassage<V>,
+        &self,
+        field: FlatteningField<V>,
+        passage: &ContactPassage<V>,
     ) -> Vec<FlatteningProfile<V>> {
-        let FlatteningField { response, radius, half_width, crown, camber: [sg, cg] } = field;
-        passage.ribs.iter().map(|rib| {
-            let [(i, wi), (j, wj)] = self.bands(rib.center, half_width);
-            let modes = response[i].iter().zip(&response[j])
-                .map(|(a, b)| std::array::from_fn(|k| wi * a[k] + wj * b[k]))
-                .collect();
-            FlatteningProfile {
-                modes, radius, local_radius: local_radius(radius, half_width, crown, rib.center),
-                sin_camber: sg, cos_camber: cg, enabled: self.enabled,
-            }
-        }).collect()
+        let FlatteningField {
+            response,
+            radius,
+            half_width,
+            crown,
+            camber: [sg, cg],
+        } = field;
+        passage
+            .ribs
+            .iter()
+            .map(|rib| {
+                let weights = self.bands(rib.center, rib.width, half_width);
+                let mut modes = vec![[V::ZERO; 3]; response[0].len()];
+                for (weight, band) in weights.into_iter().zip(&response) {
+                    if weight == V::ZERO {
+                        continue;
+                    }
+                    for (target, source) in modes.iter_mut().zip(band) {
+                        for k in 0..3 {
+                            target[k] = target[k] + weight * source[k];
+                        }
+                    }
+                }
+                FlatteningProfile {
+                    modes,
+                    radius,
+                    local_radius: local_radius(radius, half_width, crown, rib.center),
+                    sin_camber: sg,
+                    cos_camber: cg,
+                    enabled: self.enabled,
+                }
+            })
+            .collect()
     }
 }
 
@@ -182,11 +257,28 @@ fn local_radius<V: Scalar>(radius: V, half_width: V, crown: [V; 3], y: V) -> V {
 }
 
 impl<V: Scalar> FlatteningProfile<V> {
+    /// Normal-load-only tangential displacement [m], with the unloaded
+    /// crown differential-rolling term (R_rib - R) x/R removed.
+    /// The lateral correction already excludes unloaded spin-slip geometry.
+    pub(crate) fn normal_load_position(&self, x: V) -> [V; 2] {
+        let mut position = self.position(x);
+        if self.enabled[0] {
+            position[0] = position[0] - (self.local_radius - self.radius) * (x / self.radius);
+        }
+        position
+    }
+
     /// Material-to-road tangential position correction [m].
     /// phi=x/R; w=sum(w_n cos n phi), v=sum(v_n cos n phi),
     /// u=-sum(u_n sin n phi).
-    /// D_x=(R_rib+w)sin(phi)+u cos(phi)-R phi.
-    /// D_y=cos(gamma)*v+sin(gamma)*(w cos(phi)-u sin(phi)).
+    /// The longitudinal road transport follows the material hoop strain
+    /// epsilon_theta=(w+du/dphi)/R_rib [-]. On a flat road, the
+    /// incremental material arc length projects along the rolling axis:
+    /// D_x=(R_rib-R)*phi + integral_0^phi w(t) dt + u(phi) [m].
+    /// This retains the unloaded radius and crown differential rolling,
+    /// without the geometric residual of projecting an only approximately
+    /// flattened linear shell onto the road.
+    /// D_y=cos(gamma)*v+sin(gamma)*(w cos(phi)-u sin(phi)) [m].
     /// The unloaded lateral camber geometry is excluded: Tiber already
     /// accounts for spin slip. The common unloaded R remains unchanged.
     /// This is a linear reference-tangent reconstruction on Orma's existing
@@ -196,15 +288,30 @@ impl<V: Scalar> FlatteningProfile<V> {
         let (s, c) = (phi.sin(), phi.cos());
         let (mut sn, mut cn) = (V::ZERO, V::ONE);
         let (mut w, mut v, mut u) = (V::ZERO, V::ZERO, V::ZERO);
-        for q in &self.modes {
+        let mut integrated_radial = V::ZERO;
+        for (n, q) in self.modes.iter().enumerate() {
+            integrated_radial = integrated_radial
+                + if n == 0 {
+                    q[0] * phi
+                } else {
+                    q[0] * sn / V::from_f64(n as f64)
+                };
             w = w + q[0] * cn;
             v = v + q[1] * cn;
             u = u - q[2] * sn;
             (sn, cn) = (sn * c + cn * s, cn * c - sn * s);
         }
         [
-            if self.enabled[0] { (self.local_radius + w) * s + u * c - x } else { V::ZERO },
-            if self.enabled[1] { self.cos_camber * v + self.sin_camber * (w * c - u * s) } else { V::ZERO },
+            if self.enabled[0] {
+                (self.local_radius - self.radius) * phi + integrated_radial + u
+            } else {
+                V::ZERO
+            },
+            if self.enabled[1] {
+                self.cos_camber * v + self.sin_camber * (w * c - u * s)
+            } else {
+                V::ZERO
+            },
         ]
     }
 }

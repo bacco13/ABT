@@ -1,17 +1,36 @@
-# Export scope and changes
+# Export scope and provenance
 
-- Source snapshot: shellTangDef, d9f80d707dd849cc6b687e7cac6abdb257bd1bc8.
-- All files under src/tyre are byte-identical to that snapshot.
-- The standalone library retains the bus, TyreData and all variants. The only
-  chassis fields are externally provided hub/body boundary inputs.
-- Cargo resolves Fabrica and Prodeo Diff from the included local source and
-  uses the Cargo-generated vendored registry directory. No private repository
-  or external Git is needed for the default build.
-- The vehicle model, road generator, vehicle-coupled tests and examples, and
-  original Git history have not been included.
-- The original tyre setup values remain in setup_01.json; unnecessary full
-  vehicle configuration sections were dropped. The separate
-  setup_shell_flattening.json enables option 3 (both flattening directions,
-  no spin-slip reduction).
-- The shell-flattening example accepts --full-spin for the unreduced-spin
-  study. The equations in the tyre module have not been modified.
+- Source: `111-simulations/toy-vehicle`, branch `shellTangDef-grip-camber`,
+  commit `1623cc114cfa1df06d744c825ac417eab9763a3a`. The export is a snapshot,
+  not an automatic cross-repository synchronisation.
+- All 62 source blobs under `src/tyre/` and the two empirical tyre modules
+  (`src/principia.rs`, `src/lentus.rs`) match the source commit exactly.
+  The technical `README_Tyre.md` is also byte-identical.
+- `TyreData` and its contact cache declarations in the standalone bus are
+  identical to the source. The remaining bus contains minimal external
+  chassis/environment boundary fields, not the full vehicle bus. The two
+  public contact-frame helper functions retain the previous standalone
+  visibility adaptation; their equations are unmodified.
+- The existing standalone crate is named `pneumos`. Its Cargo manifest,
+  local dependency paths, vendored registry checksums, and minimal integration
+  code are retained. All 30 original library/manifest blobs under the source
+  `validation/dependencies/` match the corresponding export
+  `dependencies/` blobs.
+- Copied tyre-only Rust examples and tests replace the source crate import
+  `toy_vehicle` with `pneumos`. The mixed vehicle/tyre integration tests in
+  `tests/tyre.rs`, `tests/tyre_loaded_radius.rs` and `tests/tyre_variants.rs`
+  retain only their standalone tyre cases; the loaded-radius benchmark omits
+  its full-vehicle timings. The full vehicle model and vehicle-only tests,
+  examples, workflow files and source Git history are excluded.
+- JSON setup files preserve the source `tyres` and `world` nodes exactly
+  in value, omitting full-vehicle configuration sections. The separate
+  `setup_shell_flattening.json` is a diagnostic derived from the latest
+  baseline with both flattening channels, full spin slip and the current
+  smoothing/16-by-16 settings; it is not a change to the checked-in tyre
+  parameters. The source historical example setup is retained separately.
+- The technical README and tyre documents describe the original full
+  implementation and may refer to its vehicle-specific code or studies
+  that are deliberately outside this standalone package.
+- Dependency provenance: Fabrica and Prodeo Diff are the same local
+  library sources as the source revision. Original license declarations,
+  vendored registry licenses and Cargo checksums are retained.

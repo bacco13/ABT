@@ -70,7 +70,7 @@ pub struct ContactFootprint<V> {
     pub(super) crown: [V; 3],      // [m] crown drop coefficients
 }
 
-/// Geometry and load of one equal-width rib.
+/// Geometry and load of one contact rib.
 #[derive(Debug, Clone, Copy)]
 pub struct ContactRib<V> {
     pub center: V,       // [m] lateral coordinate in the +y-left tyre frame
@@ -102,6 +102,13 @@ impl<V: Scalar> ContactPassage<V> {
             section: None,
             nominal_roll: None,
         }
+    }
+
+    /// Evaluate the normal-load-only shell transport correction [m] at
+    /// longitudinal road coordinate x [m] on a material rib [-].
+    /// Diagnostic access to the exact Fourier profile; no brush or roll.
+    pub fn normal_load_flattening_at(&self, rib: usize, x: V) -> Option<[V; 2]> {
+        self.shell_flattening.as_ref()?.get(rib).map(|profile| profile.normal_load_position(x))
     }
 
     /// Row-averaged road pressure at longitudinal position x [m].

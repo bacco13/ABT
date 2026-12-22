@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>PneumoVis · Tyre test bench</title>
+<link rel="stylesheet" href="/pneumovis.css">
+<script defer src="/plotly.js"></script>
+<script defer src="/pneumovis.js"></script>
+</head>
+<body>
+<header class="masthead">
+  <div class="lockup"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><div><span class="family">TYRE TEST BENCH</span><h1>PneumoVis</h1></div></div>
+
+  <span id="connection" class="connection">Loading</span>
+</header>
+<main class="workspace">
+  <aside class="controls" aria-label="Test conditions">
+    <form id="conditions">
+      <div class="sideheading"><h2>Test conditions</h2><button type="button" id="reset" class="quiet">Reset</button></div>
+      <div class="settings">
+        <label>Pressure <span><input name="psi" type="number" min="16" max="35" step="0.5" value="25" required> psi</span></label>
+        <label>Speed <span><input name="speed" type="number" min="20" max="320" step="1" value="100" required> km/h</span></label>
+        <label>Normal load <span><input name="load" type="number" min="1" max="12" step="0.5" value="8" required> kN</span></label>
+        <label>Camber <span><input name="camber" type="number" min="-6" max="6" step="0.25" value="0" required> °</span></label>
+        <label>Footprint slip angle <span><input name="patch_alpha" type="number" min="-8" max="8" step="0.25" value="0" required> °</span></label>
+      </div>
+      <details open id="calibration">
+        <summary>Global modifiers</summary>
+        <div class="settings">
+          <label>Grip <span><input name="grip" type="number" min="0.25" max="4" step="0.05" value="1" required> ×</span></label>
+          <label>Bending <span><input name="bend" type="number" min="0.25" max="4" step="0.05" value="1" required> ×</span></label>
+          <label>Torsion <span><input name="yaw" type="number" min="0.25" max="4" step="0.05" value="1" required> ×</span></label>
+          <label>Lateral <span><input name="lateral" type="number" min="0.25" max="4" step="0.05" value="1" required> ×</span></label>
+          <label>Vertical <span><input name="vertical" type="number" min="0.25" max="4" step="0.05" value="1" required> ×</span></label>
+        </div>
+      </details>
+      <button id="run" class="run" type="submit">Run tyre sweep <span aria-hidden="true">↗</span></button>
+      <p id="status" class="status" aria-live="polite">Preparing charts</p>
+    </form>
+    <div class="legend"><span class="front"><i></i> Front left</span><span class="rear"><i></i> Rear left</span></div>
+  </aside>
+  <div class="analysis">
+    <div class="topline">
+      <div><h2 id="model">Tyre results</h2><p id="run-conditions"></p></div>
+      <button class="quiet export" id="download" type="button" disabled>Export CSV <span aria-hidden="true">↓</span></button>
+    </div>
+    <dl class="metrics">
+      <div><dt>Front Cfy</dt><dd id="front-cfy">—</dd></div>
+      <div><dt>Rear Cfy</dt><dd id="rear-cfy">—</dd></div>
+      <div><dt>Front footprint</dt><dd id="front-area">—</dd></div>
+      <div><dt>Rear footprint</dt><dd id="rear-area">—</dd></div>
+    </dl>
+    <nav class="tabs" role="tablist" aria-label="Result views">
+      <button type="button" role="tab" id="tab-forces" aria-controls="view" aria-selected="true" data-view="forces">Force curves</button>
+      <button type="button" role="tab" id="tab-stiffness" aria-controls="view" aria-selected="false" data-view="stiffness" tabindex="-1">Stiffness</button>
+      <button type="button" role="tab" id="tab-geometry" aria-controls="view" aria-selected="false" data-view="geometry" tabindex="-1">Tyre shape</button>
+      <button type="button" role="tab" id="tab-contact" aria-controls="view" aria-selected="false" data-view="contact" tabindex="-1">Contact patch</button>
+    </nav>
+    <p id="view-note" class="view-note"></p>
+    <section id="view" role="tabpanel" aria-labelledby="tab-forces">
+      <div class="chart-card"><div id="left-chart" class="chart" role="img" aria-label="Left chart"></div></div>
+      <div class="chart-card"><div id="right-chart" class="chart" role="img" aria-label="Right chart"></div></div>
+    </section>
+  </div>
+</main>
+<script id="pneumovis-data" type="application/json"></script>
+</body>
+</html>

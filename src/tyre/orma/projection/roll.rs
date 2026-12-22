@@ -17,11 +17,7 @@ pub(super) struct RollInfluence {
 }
 
 impl RollInfluence {
-    pub(super) fn new(
-        strips: &[Strip],
-        kernels: &[[Block; MODES + 1]],
-        mode_count: usize,
-    ) -> Self {
+    pub(super) fn new(strips: &[Strip], kernels: &[[Block; MODES + 1]], mode_count: usize) -> Self {
         let width = strips.len();
         let measure: Vec<_> = strips
             .iter()
@@ -105,15 +101,28 @@ impl ShellProjection {
                 let left = rib.center - rib.width * c(0.5);
                 let right = rib.center + rib.width * c(0.5);
                 let scale = rib.width * width_scale;
-                let first = bounds.partition_point(|&(_, b)| b <= left);
-                let overlap = bounds[first..]
-                    .iter()
-                    .zip(&spectrum[first..])
-                    .take_while(|&(&(a, _), _)| a < right)
-                    .filter_map(|(&(a, b), response)| {
-                        let width = right.min(b) - left.max(a);
-                        (width > M::c(0.0)).then(|| (width / scale, response))
-                    });
+                // Integrate a continuous strip-centre basis over the finite
+                // material rib. Crossing a strip boundary no longer changes
+                // the slope of the roll influence.
+                let centre = |i: usize| M::c(0.5) * (bounds[i].0 + bounds[i].1);
+                let overlap = spectrum.iter().enumerate().filter_map(|(i, response)| {
+                    let mid = centre(i);
+                    let a = if i == 0 { bounds[i].0 } else { centre(i - 1) };
+                    let b = if i + 1 == bounds.len() {
+                        bounds[i].1
+                    } else {
+                        centre(i + 1)
+                    };
+                    if b <= left || a >= right {
+                        return None;
+                    }
+                    let [w, _] = super::width_basis::strip_hat_moments(
+                        [left, right],
+                        [a, mid, b],
+                        [i == 0, i + 1 == bounds.len()],
+                    );
+                    (w > M::c(0.0)).then(|| (w / scale, response))
+                });
                 let angle = rib.length * c(0.5) * inv_radius;
                 let mean = if differentiate {
                     // Project each fixed strip's spectrum in plain scalars.

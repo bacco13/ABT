@@ -1,72 +1,93 @@
-# Pneumos — standalone tyre model
+# Pneumos (ABT) — standalone tyre model
 
-A Rust tyre model extracted from the `shellTangDef` branch (source revision
-`d9f80d707dd849cc6b687e7cac6abdb257bd1bc8`).
+This repository is the standalone extract of the current Pneumos implementation
+from the `shellTangDef-grip-camber` source branch, revision
+`1623cc114cfa1df06d744c825ac417eab9763a3a` (including the new detailed technical
+reference). All 62 files under `src/tyre/` and both empirical tyre implementations
+are copied without any changes to their equations or Rust source. The tyre data
+bus retains its original fields. See [export scope and provenance](EXPORT_NOTES.md)
+for the small integration adaptations required to run the tyre without the vehicle.
 
-The package contains the tyre variants, physical submodels, scalar-generic
-automatic differentiation, typed data bus, equations, setup files, tyre-only
-examples and tests. It does not contain a vehicle dynamics model, drivetrain,
-suspension, aerodynamics, track generator or Git history.
+## Model and implementation
 
-## Build without network access
+**[Read the complete technical README](README_Tyre.md)**: architecture, natural
+shape and laminate mechanics, Altus, Orma, Tiber's Fourier shell and belt
+mechanics, normal-load flattening, Materia, Stria, Limen, Thermos, equilibrium,
+automatic differentiation, variants, parametrisation and verification.
 
-Install a current stable Rust toolchain and the platform's Rust linker.
-From the directory containing this README:
+The technical reference is an unmodified copy of the source documentation, so
+its references to the full vehicle integration describe the original project.
+ABT intentionally excludes the full vehicle implementation. The tyre-specific
+source links, standalone tests and examples are available locally.
+
+See also [TreadSim equation mapping](TREADSIM_MAPPING.md),
+[model variants](docs/tyre_modularity.md) and
+[implementation conventions](docs/tyre_code_conventions.md).
+
+## Build and test offline
+
+Install a current stable Rust toolchain and a platform linker. From this
+directory:
 
 ```sh
 cargo build --release --locked --offline
 cargo test --release --locked --offline
 ```
 
-All dependencies needed to build the default tyre model and its Rust tests are
-included: Fabrica and its bus derive macro, Prodeo Diff, and the four registry
-crates in `vendor/`. Cargo uses `.cargo/config.toml` to resolve the registry
-crates from the local package. No access to the original repositories is
-required. Optional Prodeo Diff external algebra integrations are not enabled
-by Pneumos and are outside the offline build configuration.
+Fabrica, its bus derive macro, Prodeo Diff and the required registry crates are
+included under `dependencies/` and `vendor/`. No access to the original private
+repositories is required for the default tyre build.
 
-## Shell flattening
+## Setups
 
-`setup_01.json` retains the original branch's tyre parameter values.
-`setup_shell_flattening.json` contains the selected full-spin configuration:
-`shell_flattening_x = 1`, `shell_flattening_y = 1`,
-`eps_gamma_x = 0`, `eps_gamma_y = 0` for each corner.
-The two flattening terms transport the normal-load shell displacement into
-the brush. Unloaded radius and the original force laws remain unchanged.
+- `setup_01.json`: the current checked-in tyre and world parameters, retaining
+  all per-corner and shared tyre settings unchanged. This is the baseline
+  vehicle tyre setup, **not** the full-spin diagnostic.
+- `setup_shell_flattening.json`: the same latest nominal grip and construction,
+  with both normal-load shell-flattening directions enabled, zero spin-slip
+  reductions, 16 shoulder-refined ribs, 16 uniform longitudinal intervals,
+  pressure smoothing 1, transition fraction 0.20 and 0.3 mm shoulder rounding.
+  This is the standalone equivalent of the `candidate_smooth100_shoulder`
+  recipe.
+- `examples/shell_flattening_smoothness_setup.json`: the source historical
+  smoothness configuration (including its historical nominal mu).
+- `examples/crown_tyre_setup.json`: supplied crown inputs for Arcus and Corona.
+- `examples/natural_tyre_setup.json`: construction example for Forma.
+- `examples/persson_coupled_setup.json`: temperature-coupled grip example.
 
-To run the free-rolling shell-flattening audit with full spin slip:
+## Examples
+
+Generate full-spin stiffness curves, pressure panels and pure normal-load
+flattening plots using the latest study code:
 
 ```sh
-cargo run --release --locked --offline --example tyre_shell_flattening -- --full-spin
+cargo run --release --locked --offline --example tyre_smoothness_study -- \
+  candidate_smooth100_shoulder 25 100 0.001 100 0 1000 12000 all > stiffness.csv
+
+cargo run --release --locked --offline --example tyre_smoothness_study -- \
+  candidate_smooth100_shoulder 25 3000 0.001 100 3 2000 8000 all panels > pressure.csv
+
+python examples/plot_tyre_flattening.py --case candidate_smooth100_shoulder \
+  --pressure-psi 25 --speed-kph 100 --loads-kn 2 5 8 --cambers-deg 0 3
 ```
 
-The example prints panel CSV data and force diagnostics to stderr; direct
-stdout into a CSV file if desired. Without `--full-spin` it retains the
-original reference reduction factors. See `docs/shell_flattening.md` for
-the theory, signs and units. The front tyre's high-load camber-stiffness
-sensitivity remains an open investigation; this export does not change
-the contact projection or numerical regularisation.
+For the broader tyre validation report and interactive PneumoVis:
 
-## Interfaces
+```sh
+python examples/tyre_validation_report.py --setup setup_01.json --speed-kph 100
+python tools/pneumovis.py
+```
 
-The tyre code and its docstrings are retained under `src/tyre/`.
-The bus is retained with the same tyre data fields and corner names, plus
-the minimal chassis/environment boundary fields. The former vehicle crate
-import `toy_vehicle` is now `pneumos`. The full-vehicle models, tests and
-examples have been excluded. The contact-frame utilities remain available
-to integrate a tyre into an external system.
+The Python visualisation tools require their respective Python dependencies
+(e.g. Matplotlib, NumPy, Pandas or Plotly). Rust model evaluation and Rust tests
+do not require Python.
 
-See `README_Tyre.md`, `docs/tyre_modularity.md` and
-`docs/tyre_code_conventions.md`. Historical documentation may refer to
-the original vehicle integration and its examples.
+## Standalone interface
 
-## Dependency provenance
-
-The two original library dependencies use their `v0.1.0` tags:
-Fabrica (including bus-derive), source tree b5d98d3bca6d46da80450aa98f6a65178e8a676a;
-Prodeo Diff, source tree aac8d8391eae3e3c681934ddc43b4482de447e65.
-Only their required library/component targets are included and their manifests
-are adjusted to use local paths. Their original license declarations are
-preserved. The registry dependencies retain their upstream license notices
-and Cargo checksums. Python plotting utilities are optional; if used they
-may require a separately installed Python plotting environment.
+The library is called `pneumos`. Its tyre module, along with its typed bus
+and scalar-generic evaluation, is retained. The external application provides
+hub kinematics, road contact height/velocity, normal loading inputs,
+temperatures, spin, and the integrated state values through the bus. No full
+vehicle suspension, chassis, aerodynamics or driveline solver is included.
+See [src/lib.rs](src/lib.rs), [src/bus.rs](src/bus.rs) and
+[src/tyre/mod.rs](src/tyre/mod.rs).

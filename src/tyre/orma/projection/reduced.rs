@@ -1,6 +1,6 @@
 //! Load-controlled, unilateral contact on a reduced shell. Each unknown is
 //! the sum of the normal forces on a longitudinal node and its mirror.
-use super::super::remap::moving_rows;
+use super::super::{remap::moving_rows, LateralMesh};
 use super::{contact_equilibrium, implicit_contact, strip_compliance, RibMatrix};
 use crate::tyre::{
     contact_patch::{ContactPassage, SectionPatch},
@@ -35,6 +35,7 @@ pub(in crate::tyre::orma) struct ReducedShell {
     reference_crown: [f64; 3],
     reference_half_width: f64,
     brush_rows: usize,
+    lateral_mesh: Option<LateralMesh>,
 }
 
 impl ReducedShell {
@@ -42,6 +43,7 @@ impl ReducedShell {
         construction: &NaturalConstruction,
         reference: &NaturalSection,
         brush_rows: usize,
+        lateral_mesh: Option<LateralMesh>,
     ) -> Result<Self, &'static str> {
         let sample = |fraction| {
             let section = construction.solve(reference.pressure * fraction)?;
@@ -54,6 +56,7 @@ impl ReducedShell {
             reference_crown: reference.crown,
             reference_half_width: 0.5 * reference.belt_width,
             brush_rows,
+            lateral_mesh,
         })
     }
 
@@ -249,6 +252,7 @@ impl ReducedShell {
             band,
             fz * c(1.0 - 1e-12) / pressure,
             self.brush_rows,
+            self.lateral_mesh.as_ref(),
         );
         ReducedResult {
             passage,

@@ -1,17 +1,19 @@
 //! Project the pressure-loaded shell compliance onto the membrane ribs.
 mod chord_basis;
-pub(crate) mod flattening;
 mod contracted;
+pub(crate) mod flattening;
 mod kernel;
 mod matrix;
 mod modal;
+mod pressure_equilibrium;
 pub(super) mod reduced;
 pub(super) mod roll;
 mod table;
+mod width_basis;
 
 pub(in crate::tyre) use self::modal::belt_shear_compliance;
 pub(in crate::tyre) use self::modal::{modal_stiffness, strip_compliance, Block};
-use super::{ContactRib, NormalLaw, SectionPatch};
+use super::{ContactRib, LateralMesh, NormalLaw, SectionPatch};
 use crate::tyre::inline_buffer::InlineBuffer;
 use crate::tyre::natural::{ContactMeridian, NaturalSection};
 use matrix::{RibBuffer, RibMatrix};
@@ -62,6 +64,7 @@ pub(super) struct ShellProjection {
     chord_kernels: Vec<contracted::ChordKernel>,
     chord_basis: Option<chord_basis::ChordBasis>,
     mode_count: usize,
+    pressure_smoothing: f64, // [-] fraction of mean residual hat force
     roll: roll::RollInfluence,
     table: Option<table::KernelTable>,
     pub(super) reduced: Option<reduced::ReducedShell>,
@@ -92,6 +95,7 @@ impl ShellProjection {
         reduced: Option<reduced::ReducedShell>,
         flattening_enabled: [bool; 2],
         flattening_modes: usize,
+        pressure_smoothing: f64,
     ) -> Result<Self, &'static str> {
         let shoulder = section.shoulder_index;
         let tread = section.radius - section.inflated[0][0];
@@ -105,11 +109,18 @@ impl ShellProjection {
                 slope: (e[1][0] - e[0][0]) / (e[1][1] - e[0][1]),
             })
             .collect();
-        let modes = (0..=mode_count.max(roll_mode_count).max(if flattening_enabled.iter().any(|x| *x) { flattening_modes } else { 0 }))
-            .map(|mode| {
-                strip_compliance(meridian, section.pressure, 0.0, first, strips.len(), mode)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let modes =
+            (0..=mode_count
+                .max(roll_mode_count)
+                .max(if flattening_enabled.iter().any(|x| *x) {
+                    flattening_modes
+                } else {
+                    0
+                }))
+                .map(|mode| {
+                    strip_compliance(meridian, section.pressure, 0.0, first, strips.len(), mode)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
         let strip_kernels: Vec<_> = (0..strips.len() * strips.len())
             .map(|pair| {
                 std::array::from_fn(|n| modes.get(n).map_or([[0.0; 3]; 3], |blocks| blocks[pair]))
@@ -125,8 +136,15 @@ impl ShellProjection {
         let chord_basis =
             (compress && !tabulate && (4..=chord_basis::MAX_PRESSURE_MODES).contains(&mode_count))
                 .then(|| chord_basis::ChordBasis::new(&strip_kernels, strips.len(), mode_count));
-        let flattening = flattening_enabled.iter().any(|x| *x).then(||
-            flattening::ShellFlattening::new(&strips, &strip_kernels, flattening_modes, 0.5 * section.belt_width, flattening_enabled));
+        let flattening = flattening_enabled.iter().any(|x| *x).then(|| {
+            flattening::ShellFlattening::new(
+                &strips,
+                &strip_kernels,
+                flattening_modes,
+                0.5 * section.belt_width,
+                flattening_enabled,
+            )
+        });
         Ok(Self {
             strips,
             flattening,
@@ -136,6 +154,7 @@ impl ShellProjection {
                 .collect(),
             chord_basis,
             mode_count,
+            pressure_smoothing,
             roll,
             table,
             reduced,
@@ -163,6 +182,7 @@ impl ShellProjection {
         depth: V,
         force: V,
         ribs: &mut [ContactRib<V>],
+        mesh: Option<&LateralMesh>,
         differentiate: bool,
     ) {
         if ribs.len() < 2 || force <= V::ZERO {
@@ -186,7 +206,7 @@ impl ShellProjection {
                     return;
                 }
                 let mean = force / area;
-                if mean <= pressure {
+                if mean <= pressure || force - pressure * area <= force * V::from_f64(1.0e-10) {
                     for rib in ribs {
                         rib.normal_force = mean * rib.area();
                     }
@@ -282,20 +302,39 @@ impl ShellProjection {
         if patch.project_road_area {
             // Solve over overlapping linear pressure hats. The cell average
             // matrix W maps their nonnegative coefficients back to rib loads.
-            average_rib_basis(&mut gap);
+            average_rib_basis(&mut gap, mesh, true);
             for row in compliance.rows_mut() {
-                average_rib_basis(row);
+                average_rib_basis(row, mesh, true);
             }
-            average_rib_rows(&mut compliance);
+            average_rib_rows(&mut compliance, mesh);
         }
-        let loads = if differentiate {
+        let loads = if patch.project_road_area && self.pressure_smoothing > 0.0 {
+            // Rounded structural support retains the membrane baseline and
+            // the exact normal resultant. An invalid numerical solve is
+            // reported, with a conservative hard-contact fallback.
+            pressure_equilibrium::smooth_residual_loads(
+                &compliance,
+                &gap,
+                residual_force,
+                self.pressure_smoothing,
+                patch.nested_scalar,
+            )
+            .or_else(|| {
+                eprintln!("smooth pressure equilibrium failed; using hard pressure equilibrium");
+                if differentiate {
+                    implicit_loads(&compliance, &gap, residual_force)
+                } else {
+                    equilibrium(&compliance, &gap, residual_force).map(|result| result.forces)
+                }
+            })
+        } else if differentiate {
             implicit_loads(&compliance, &gap, residual_force)
         } else {
             equilibrium(&compliance, &gap, residual_force).map(|result| result.forces)
         };
         if let Some(mut loads) = loads {
             if patch.project_road_area {
-                average_rib_basis(&mut loads);
+                average_rib_basis(&mut loads, mesh, false);
             }
             if let Some(base) = baseline {
                 for (load, &base_load) in loads.iter_mut().zip(base.iter()) {
@@ -353,7 +392,6 @@ impl ShellProjection {
         let half = c(0.5) * rib.width;
         let rib_left = rib.center - half;
         let rib_right = rib.center + half;
-        let start = strips.partition_point(|strip| strip.right <= rib_left);
         let mut basis = InlineBuffer::new(StripWeight {
             index: 0,
             angle: V::ZERO,
@@ -361,18 +399,38 @@ impl ShellProjection {
         });
         let mut sum = V::ZERO;
         let mut gap = V::ZERO;
-        for (index, strip) in strips.iter().enumerate().skip(start) {
-            if strip.left >= rib_right {
-                break;
-            }
-            let left = rib_left.max(strip.left);
-            let right = rib_right.min(strip.right);
-            if right <= left {
+        // Integrate continuous material-strip hats over the moving rib.
+        // A piecewise-constant strip overlap has a slope jump when a rib
+        // edge crosses a shell strip. The hat has zero weight at its
+        // outer support, so the load and its first derivative join smoothly.
+        // Each pair of neighbouring hats sums to one.
+        let centre = |strip: &RoadStrip<V>| c(0.5) * (strip.left + strip.right);
+        for (index, strip) in strips.iter().enumerate() {
+            let mid = centre(strip);
+            let left = if index == 0 {
+                strip.left
+            } else {
+                centre(&strips[index - 1])
+            };
+            let right = if index + 1 == strips.len() {
+                strip.right
+            } else {
+                centre(&strips[index + 1])
+            };
+            if right <= rib_left || left >= rib_right {
                 continue;
             }
-            let y = c(0.5) * (left + right);
+            let [overlap, moment] = width_basis::strip_hat_moments(
+                [rib_left, rib_right],
+                [left, mid, right],
+                [index == 0, index + 1 == strips.len()],
+            );
+            if overlap <= V::ZERO {
+                continue;
+            }
+            let y = moment / overlap;
             let length = patch.chord_at(depth, y);
-            let weight = (right - left) * length * strip.projection;
+            let weight = overlap * length * strip.projection;
             if weight <= V::ZERO {
                 continue;
             }
@@ -409,23 +467,20 @@ impl ShellProjection {
     }
 }
 
-// Cell averages of linear pressure hats, with constant extension from
-// the two end nodes to the tread edge. A hat contributes 1/8 of its
-// integral to each adjacent cell. The symmetric map preserves load.
-fn average_rib_basis<V: Scalar>(values: &mut [V]) {
-    let side = V::from_f64(0.125);
+/// Apply the pressure-hat map W to loads [N] or W^T to gaps [m] or
+/// compliance rows [m/N]. The uniform case retains the original arithmetic.
+fn average_rib_basis<V: Scalar>(values: &mut [V], mesh: Option<&LateralMesh>, transpose: bool) {
     let mut previous = values[0];
     for i in 0..values.len() {
         let current = values[i];
         let next = values.get(i + 1).copied().unwrap_or(current);
-        values[i] = current + side * ((previous - current) + (next - current));
+        values[i] = hat_average(previous, current, next, i, mesh, transpose);
         previous = current;
     }
 }
 
-// Apply the same cell average along the other axis of Wᵀ C W.
-fn average_rib_rows<V: Scalar>(matrix: &mut RibMatrix<V>) {
-    let side = V::from_f64(0.125);
+/// Apply W^T along the other axis of W^T C W [m/N].
+fn average_rib_rows<V: Scalar>(matrix: &mut RibMatrix<V>, mesh: Option<&LateralMesh>) {
     for column in 0..matrix.len() {
         let mut previous = matrix[0][column];
         for i in 0..matrix.len() {
@@ -435,9 +490,37 @@ fn average_rib_rows<V: Scalar>(matrix: &mut RibMatrix<V>) {
             } else {
                 matrix[i + 1][column]
             };
-            matrix[i][column] = current + side * ((previous - current) + (next - current));
+            matrix[i][column] = hat_average(previous, current, next, i, mesh, true);
             previous = current;
         }
+    }
+}
+
+/// Three adjacent cell contributions. On a nonuniform grid W is not
+/// symmetric: transpose uses a single source column, forward uses a row.
+/// The map preserves total load and its transpose preserves constant gaps.
+fn hat_average<V: Scalar>(
+    previous: V,
+    current: V,
+    next: V,
+    i: usize,
+    mesh: Option<&LateralMesh>,
+    transpose: bool,
+) -> V {
+    let c = V::from_f64;
+    if let Some(mesh) = mesh {
+        let [mut left, middle, mut right] = mesh.hat(i);
+        if !transpose {
+            left = i.checked_sub(1).map_or(0.0, |j| mesh.hat(j)[2]);
+            right = if i + 1 < mesh.count() {
+                mesh.hat(i + 1)[0]
+            } else {
+                0.0
+            };
+        }
+        c(left) * previous + c(middle) * current + c(right) * next
+    } else {
+        current + c(0.125) * ((previous - current) + (next - current))
     }
 }
 

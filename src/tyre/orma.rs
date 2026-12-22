@@ -1,7 +1,9 @@
 mod casing;
 mod footprint;
+mod lateral_mesh;
 use footprint::ContactGeometry;
 pub use footprint::{ContactFootprint, ContactPassage, ContactRib};
+use lateral_mesh::LateralMesh;
 mod pressure;
 mod profile;
 pub(super) mod projection;
@@ -49,13 +51,15 @@ const REAR_CROWN: Crown = Crown {
 /// Membrane footprint from the even hexic tread crown.
 #[derive(Debug, Clone)]
 pub struct Orma {
-    pub nrows: usize, // [-] number of equal-width ribs
-    belt_width: f64,  // [m] full tread width
+    pub nrows: usize,                  // [-] number of contact ribs
+    lateral_mesh: Option<LateralMesh>, // None preserves uniform spacing
+    belt_width: f64,                   // [m] full tread width
     crown: Crown,
     area_map: AreaMap,
     footprint_strategy: FootprintStrategy,
     longitudinal_pressure: LongitudinalPressure,
     projection: Option<ProjectedPressure>,
+    uniform_membrane_pressure: bool, // [-] independent choice of rib load distribution
     footprint_tolerance: FootprintTolerance,
     nominal_cache: NominalCache,
     belt_mass_per_area: f64,
@@ -92,12 +96,14 @@ impl Default for Orma {
     fn default() -> Self {
         Self {
             nrows: DEFAULT_ROWS,
+            lateral_mesh: None,
             belt_width: DEFAULT_FRONT_BELT_WIDTH,
             crown: FRONT_CROWN,
             area_map: AreaMap::new(FRONT_CROWN),
             footprint_strategy: FootprintStrategy::Geometric,
             longitudinal_pressure: LongitudinalPressure::default(),
             projection: None,
+            uniform_membrane_pressure: false,
             footprint_tolerance: FootprintTolerance::default(),
             nominal_cache: NominalCache::default(),
             belt_mass_per_area: 1.2,
@@ -135,9 +141,15 @@ impl Orma {
             edge_step_m.is_finite() && edge_step_m > 0.0,
             "footprint_edge_tolerance_m must be finite and positive"
         );
+        let shoulder_transition_m = setup.get("footprint_shoulder_transition_m", 0.0);
+        assert!(
+            shoulder_transition_m.is_finite() && shoulder_transition_m >= 0.0,
+            "footprint_shoulder_transition_m must be finite and nonnegative"
+        );
         self.footprint_tolerance = FootprintTolerance {
             load_relative,
             edge_step_m,
+            shoulder_transition_m,
         };
         self.nrows = configured_rows(setup);
         self.belt_width = belt_width;
@@ -147,6 +159,23 @@ impl Orma {
                 .get("belt_thickness", DEFAULT_BELT_THICKNESS)
                 .max(1.0e-9);
         let choice = FootprintChoice::from_setup(setup, natural.is_some(), self.nrows);
+        self.uniform_membrane_pressure = setup.get("use_uniform_membrane_pressure", 0.0) >= 0.5;
+        assert!(
+            !self.uniform_membrane_pressure
+                || (matches!(choice.geometry, strategy::GeometryChoice::ConstructionMembrane { .. })
+                    && matches!(choice.projection, ProjectionChoice::Projected { coupled: false, .. })),
+            "uniform membrane pressure requires a construction membrane footprint and uncoupled shell projection"
+        );
+        let refinement = setup.get("rib_shoulder_refinement", 0.0); // [-]
+        assert!(
+            (0.0..=1.0).contains(&refinement),
+            "rib_shoulder_refinement must be in [0, 1]"
+        );
+        assert!(
+            refinement == 0.0 || matches!(choice.projection, ProjectionChoice::Projected { .. }),
+            "rib_shoulder_refinement currently requires projected shell contact"
+        );
+        self.lateral_mesh = (refinement > 0.0).then(|| LateralMesh::new(self.nrows, refinement));
         self.longitudinal_pressure = LongitudinalPressure::from_setup(setup);
         self.crown = natural.map_or_else(
             || read_crown(setup),
@@ -157,8 +186,15 @@ impl Orma {
         self.footprint_strategy = choice
             .geometry
             .prepare(setup, natural, belt_width, self.crown);
-        let flattening_enabled = [setup.get("shell_flattening_x", 0.0) >= 0.5, setup.get("shell_flattening_y", 0.0) >= 0.5];
-        assert!(!flattening_enabled.iter().any(|x| *x) || !matches!(choice.projection, ProjectionChoice::Membrane), "shell_flattening requires projected shell pressure");
+        let flattening_enabled = [
+            setup.get("shell_flattening_x", 0.0) >= 0.5,
+            setup.get("shell_flattening_y", 0.0) >= 0.5,
+        ];
+        assert!(
+            !flattening_enabled.iter().any(|x| *x)
+                || !matches!(choice.projection, ProjectionChoice::Membrane),
+            "shell_flattening requires projected shell pressure"
+        );
         self.projection = match choice.projection {
             ProjectionChoice::Membrane => None,
             ProjectionChoice::Projected { coupled, roll } => {
@@ -192,11 +228,13 @@ impl Orma {
                                 &construction,
                                 section,
                                 self.nrows,
+                                self.lateral_mesh.clone(),
                             )
                             .expect("could not initialise coupled shell contact")
                         }),
                         flattening_enabled,
                         setup.get("shell_flattening_modes", 32.0).clamp(1.0, 32.0) as usize,
+                        setup.get("shell_pressure_smoothing", 0.0).clamp(0.0, 1.0),
                     )
                     .expect("could not initialise projected shell pressure"),
                 );
@@ -372,13 +410,23 @@ impl Orma {
         }
         let (depth, mut ribs, length, width) =
             ring.solve_footprint(data.f_z, self.nrows, initial_depth);
+        if let Some(mesh) = &self.lateral_mesh {
+            ribs = ring.refine_ribs(depth, data.f_z, ribs, mesh);
+        }
+        if self.uniform_membrane_pressure {
+            Self::uniform_rib_loads(data.f_z, &mut ribs);
+        }
         if let Some(shell) = self.shell_projection() {
-            if project_pressure && (prepare_passage || self.nrows <= CACHED_CONTACT_RIBS) {
+            if !self.uniform_membrane_pressure
+                && project_pressure
+                && (prepare_passage || self.nrows <= CACHED_CONTACT_RIBS)
+            {
                 shell.distribute(
                     &ring,
                     depth,
                     data.f_z,
                     &mut ribs,
+                    self.lateral_mesh.as_ref(),
                     M::DIRECTIONS != 0 && super::primitive_base::<M>(),
                 );
             }
@@ -396,6 +444,23 @@ impl Orma {
             }
             passage
         })
+    }
+
+    /// Membrane-only pressure on the existing footprint. Every rib has the
+    /// same mean pressure p = Fz / sum(A_i) [Pa], and carries F_i = p*A_i [N].
+    /// The longitudinal unit-mean exponent law is applied by the brush.
+    /// This changes only load distribution, not footprint, casing, roll,
+    /// shell flattening or the unloaded radius.
+    fn uniform_rib_loads<V: Scalar>(force: V, ribs: &mut [ContactRib<V>]) {
+        let area = ribs.iter().fold(V::ZERO, |sum, rib| sum + rib.area()); // [m²]
+        let mean = if area > V::ZERO && force > V::ZERO {
+            force / area // [Pa]
+        } else {
+            V::ZERO
+        };
+        for rib in ribs {
+            rib.normal_force = mean * rib.area(); // [N]
+        }
     }
 
     /// Local longitudinal contact pressure [Pa]. Its area integral is the rib load
@@ -519,7 +584,12 @@ impl Orma {
         }
         let depth = data.contact_patch_ring_depth;
         let mut ribs = ring.ribs(depth, data.f_z, self.nrows);
-        if let Some(shell) = self.shell_projection() {
+        if let Some(mesh) = &self.lateral_mesh {
+            ribs = ring.refine_ribs(depth, data.f_z, ribs, mesh);
+        }
+        if self.uniform_membrane_pressure {
+            Self::uniform_rib_loads(data.f_z, &mut ribs);
+        } else if let Some(shell) = self.shell_projection() {
             if self.nrows <= CACHED_CONTACT_RIBS {
                 for (rib, &force) in ribs.iter_mut().zip(&data.projected_rib_loads) {
                     rib.normal_force = force;
@@ -530,6 +600,7 @@ impl Orma {
                     depth,
                     data.f_z,
                     &mut ribs,
+                    self.lateral_mesh.as_ref(),
                     M::DIRECTIONS != 0 && super::primitive_base::<M>(),
                 );
             }
@@ -696,7 +767,11 @@ impl Orma {
                 if let Some(first) = ribs.first() {
                     let left = first.center - M::c(0.5) * first.width;
                     for (y, chord, line_load) in &mut outline {
-                        let i = ((*y - left) / first.width).to_f64() as usize;
+                        let i = if self.lateral_mesh.is_some() {
+                            ribs.partition_point(|rib| rib.center + M::c(0.5) * rib.width < *y)
+                        } else {
+                            ((*y - left) / first.width).to_f64() as usize
+                        };
                         *line_load = *chord
                             * ring.area_jacobian(*y)
                             * ribs[i.min(ribs.len() - 1)].mean_contact_pressure();

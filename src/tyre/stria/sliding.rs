@@ -111,8 +111,8 @@ pub(super) fn advance<M: ModelType>(
     let mut radial_sliding_stress = zero;
     if regularized {
         // Smooth return mapping: adhesion is exact below 1-e,
-        // full Coulomb sliding above 1+e. The quadratic joins
-        // both limits with matching first derivatives and never
+        // full Coulomb sliding above 1+e. The quartic joins
+        // both limits with matching first and second derivatives and never
         // exceeds the local friction capacity. Re-adhesion is
         // governed by the same trial deformation, without a
         // discrete sliding state controlling subsequent nodes.
@@ -266,10 +266,12 @@ struct SlidingProjection<V> {
     increment: V, // [m] gi; negative signals re-adhesion
 }
 
-/// C1 radial return scale for utilization r = |tau_trial|/(mu*p) [-].
+/// C2 radial return scale for utilization r = |tau_trial|/(mu*p) [-].
 ///
 /// For r <= 1-e: s = 1; for r >= 1+e: s = 1/r.
-/// Inside the transition: s = (r - (r - 1 + e)^2/(4*e))/r.
+/// Inside: t=(r-1+e)/(2e), s=(1-e+2e*(t-t^3+0.5*t^4))/r.
+/// Its normalized stress slope is 1-3t²+2t³, matching the adhesion
+/// weight used by the brush. Value, slope and curvature match at both ends.
 /// Width e is dimensionless; the returned multiplier is dimensionless.
 /// With e=0 the caller selects legacy TreadSim instead.
 pub(super) fn smooth_return_scale<M: ModelType>(ratio: M::Value, width: f64) -> M::Value {
@@ -281,8 +283,10 @@ pub(super) fn smooth_return_scale<M: ModelType>(ratio: M::Value, width: f64) -> 
     } else if ratio >= upper {
         M::c(1.0) / ratio
     } else {
-        let excess = ratio - lower;
-        (ratio - excess * excess / (M::c(4.0) * fraction)) / ratio
+        let t = (ratio - lower) / (M::c(2.0) * fraction);
+        let t2 = t * t;
+        let capped = lower + M::c(2.0) * fraction * (t - t2 * t + M::c(0.5) * t2 * t2);
+        capped / ratio
     }
 }
 
@@ -353,5 +357,38 @@ pub(super) fn magnitude<M: ModelType>(x: M::Value, y: M::Value) -> M::Value {
         square.sqrt()
     } else {
         M::c(0.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fabrica::{ModelType, Tangent};
+
+    #[test]
+    fn rounded_return_matches_adhesion_and_coulomb_to_second_order() {
+        type Ad = Tangent<f64, 1>;
+        let e = 0.2;
+        let at = |r: f64| {
+            let mut x = Ad::c(r);
+            Ad::seed(&mut x, 0);
+            let stress = x * smooth_return_scale::<Ad>(x, e);
+            (Ad::value(stress), Ad::derivative(stress, 0))
+        };
+        assert_eq!(at(0.7), (0.7, 1.0));
+        assert!((at(1.3).0 - 1.0).abs() < 1e-14);
+        assert!(at(1.3).1.abs() < 1e-14);
+        for r in [1.0 - e, 1.0 + e] {
+            let h = 1e-6;
+            let (v0, d0) = at(r);
+            let (vm, dm) = at(r - h);
+            let (vp, dp) = at(r + h);
+            assert!((vp - vm - 2.0 * h * d0).abs() < 1e-10);
+            assert!((dp - dm).abs() < 1e-8);
+            // Curvature of normalized stress is zero on both outer branches.
+            assert!(((dp - d0) / h).abs() < 1e-4);
+            assert!(((d0 - dm) / h).abs() < 1e-4);
+            assert!(v0 <= 1.0 + 1e-14);
+        }
     }
 }
