@@ -27,7 +27,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let mut positional = positional.into_iter();
-    let pressure_psi = positional.next().map_or(Ok(25.0), |v| v.parse::<f64>())?;
+    let pressure_psi = positional
+        .next()
+        .map_or(Ok(25.0), |v| v.parse::<f64>())?;
     let source = positional.next().map_or_else(
         || Ok(include_str!("natural_tyre_setup.json").to_owned()),
         std::fs::read_to_string,
@@ -46,8 +48,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("construction must be enabled")?;
     if positional.next().is_some() {
         return Err(
-            "usage: tyre_contact_meridian [psi] [setup.json] [--speed-kph speed] [--corner fl|rl]"
-                .into(),
+            "usage: tyre_contact_meridian [psi] [setup.json] [--speed-kph speed] [--corner fl|rl]".into(),
         );
     }
     let omega = speed_kph / (3.6 * section.radius);

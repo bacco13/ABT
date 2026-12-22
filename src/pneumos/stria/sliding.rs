@@ -130,10 +130,7 @@ pub(super) fn advance<M: ModelType>(
         let trial_squared = tx * tx + ty * ty;
         let entry = stress_limit * lower;
         let entry_squared = entry * entry;
-        if entry_squared > c(0.0)
-            && entry_squared.to_f64().is_finite()
-            && trial_squared <= entry_squared
-        {
+        if entry_squared > c(0.0) && entry_squared.to_f64().is_finite() && trial_squared <= entry_squared {
             tread_def_x = trial_x;
             tread_def_y = trial_y;
             sliding = false;
@@ -315,8 +312,7 @@ fn sliding_projection<M: ModelType>(input: SlidingInput<M::Value>) -> SlidingPro
     let trial_x = previous_x - delta_x; // [m] trial shear
     let trial_y = previous_y - delta_y; // [m] trial shear
     let denominator = previous_x * trial_x + previous_y * trial_y; // [m^2] projection denominator
-    if previous_magnitude <= M::c(LEGACY_NORM_FLOOR) || denominator.abs() <= M::c(LEGACY_DOT_FLOOR)
-    {
+    if previous_magnitude <= M::c(LEGACY_NORM_FLOOR) || denominator.abs() <= M::c(LEGACY_DOT_FLOOR) {
         let norm = magnitude::<M>(trial_x, trial_y); // [m] trial magnitude
         return if norm > M::c(LEGACY_NORM_FLOOR) {
             SlidingProjection {

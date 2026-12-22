@@ -36,7 +36,8 @@ impl LongitudinalPressure {
 
     /// Construct and normalise the raised-parabolic longitudinal profile.
     fn new(exponent: f64, count: usize) -> Self {
-        let mut profile = Self { // [-] normalized mean-one pressure profile
+        let mut profile = Self {
+            // [-] normalized mean-one pressure profile
             exponent: exponent.max(2.0),
             panel_factors: Vec::new(),
         };
@@ -60,8 +61,7 @@ impl LongitudinalPressure {
             // The derivative vanishes at midspan for n >= 2.
             V::from_f64(self.midspan_factor())
         } else {
-            V::from_f64(self.midspan_factor())
-                * (V::ONE - distance.powf(V::from_f64(self.exponent)))
+            V::from_f64(self.midspan_factor()) * (V::ONE - distance.powf(V::from_f64(self.exponent)))
         }
     }
 
@@ -74,7 +74,10 @@ impl LongitudinalPressure {
     pub(crate) fn panels(&self, count: usize) -> impl Iterator<Item = f64> + '_ {
         let cached = (self.panel_factors.len() == count).then_some(&self.panel_factors);
         (1..=count).map(move |index| {
-            cached.map_or_else(|| self.average(index, count), |factors| factors[index - 1])
+            cached.map_or_else(
+                || self.average(index, count),
+                |factors| factors[index - 1],
+            )
         })
     }
 
@@ -105,8 +108,7 @@ impl LongitudinalPressure {
             }
         };
         V::from_f64(self.midspan_factor())
-            * (V::ONE
-                - (integral(hi) - integral(lo)) / (V::from_f64(1.0 + self.exponent) * (hi - lo)))
+            * (V::ONE - (integral(hi) - integral(lo)) / (V::from_f64(1.0 + self.exponent) * (hi - lo)))
     }
 
     /// Evaluate the mean dimensionless pressure shape over the supplied interval.

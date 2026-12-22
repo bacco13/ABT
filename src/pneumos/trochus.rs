@@ -58,8 +58,7 @@ impl Trochus {
         d.sigma_x = tread_speed - d.u; // [m/s] Positive driving slip velocity
         d.sigma_y = d.v; // [m/s] Lateral motion, positive towards tyre left
         d.u_safe = safe_speed;
-        d.sigma_norm =
-            (d.sigma_x * d.sigma_x + d.sigma_y * d.sigma_y + M::c(1.0e-18)).sqrt() - M::c(1.0e-9);
+        d.sigma_norm = (d.sigma_x * d.sigma_x + d.sigma_y * d.sigma_y + M::c(1.0e-18)).sqrt() - M::c(1.0e-9);
         d.r_slip = (tread_speed - d.u) / safe_speed; // [-] Driving slip divided by regularised wheel-centre speed
         d.alpha = (d.v / safe_speed).atan(); // [rad] Positive slip angle gives a restoring lateral force
         let slip_square = d.r_slip * d.r_slip + d.alpha * d.alpha; // [-] sum of squared normalized slips

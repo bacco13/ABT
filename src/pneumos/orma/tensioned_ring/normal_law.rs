@@ -19,7 +19,10 @@ impl<V: Scalar> SectionPatch<V> {
         let curvature = self.camber_cos / self.radius; // [1/m] ring curvature
         let NormalLaw::Tensioned { tension, casing } = self.law else {
             let chord = c(2.0) * (c(2.0) * indentation / curvature).sqrt();
-            return (chord, self.geometric_line_load(indentation, chord).0);
+            return (
+                chord,
+                self.geometric_line_load(indentation, chord).0,
+            );
         };
         // At the free boundary, join the flat contact to the periodic
         // unloaded arc with matching displacement and slope.

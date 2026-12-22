@@ -134,7 +134,13 @@ fn geometric_solve_matches_bracketing_at_shoulder_engagement() {
                 assert!((length - expected_length).abs() < 1e-10);
                 assert!((width - expected_width).abs() < 1e-10);
                 assert!(
-                    (ribs.iter().map(|rib| rib.normal_force).sum::<f64>() - load).abs() < 1e-8
+                    (ribs
+                        .iter()
+                        .map(|rib| rib.normal_force)
+                        .sum::<f64>()
+                        - load)
+                        .abs()
+                        < 1e-8
                 );
 
                 let [mut f, mut roll] = [Ad::c(load), Ad::c(section.shear_roll)];
@@ -163,10 +169,7 @@ fn geometric_solve_matches_bracketing_at_shoulder_engagement() {
                     let [lower, upper] = [dimensions(-1.0), dimensions(1.0)];
                     for (i, actual) in [l, w].into_iter().enumerate() {
                         let fd = (upper[i] - lower[i]) / (2.0 * step);
-                        assert!(
-                            (Ad::derivative(actual, direction) - fd).abs()
-                                < 2e-5 * fd.abs().max(1e-5)
-                        );
+                        assert!((Ad::derivative(actual, direction) - fd).abs() < 2e-5 * fd.abs().max(1e-5));
                     }
                 }
             }
@@ -208,10 +211,7 @@ fn one_pass_rib_tangents_match_the_separate_quadrature() {
                     (rib.area(), expected.area()),
                     (rib.normal_force, expected.normal_force),
                 ] {
-                    assert!(
-                        (Ad::value(x) - Ad::value(y)).abs()
-                            <= 1e-8 * Ad::value(y).abs().max(1.0)
-                    );
+                    assert!((Ad::value(x) - Ad::value(y)).abs() <= 1e-8 * Ad::value(y).abs().max(1.0));
                     for dir in 0..2 {
                         let a = Ad::derivative(x, dir);
                         let b = Ad::derivative(y, dir);

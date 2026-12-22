@@ -104,10 +104,7 @@ fn forma_reuses_current_adhesion_slopes_and_preserves_yaw() {
             bound(d.sticking_length_fraction * d.local_slip_stiffness / d.k_longitudinal),
             bound(d.sticking_length_fraction * d.local_cornering_stiffness / d.k_lateral_effective),
         ];
-        let actual = [
-            d.relaxation_length_longitudinal,
-            d.relaxation_length_lateral,
-        ];
+        let actual = [d.relaxation_length_longitudinal, d.relaxation_length_lateral];
         assert_eq!(actual, expected);
         assert_eq!(d.relaxation_length_torsional, 0.2);
         if load == 8000.0 {
@@ -172,10 +169,7 @@ fn standstill_and_lift_off_have_finite_bounded_rates() {
         rig.evaluate([SPEED, compression, PRESSURE, 353.15]);
         let d = &rig.bus.data().tyres.fl;
         assert!(rig.outputs().into_iter().all(f64::is_finite));
-        for length in [
-            d.relaxation_length_longitudinal,
-            d.relaxation_length_lateral,
-        ] {
+        for length in [d.relaxation_length_longitudinal, d.relaxation_length_lateral] {
             assert!(length >= rig.tyre.structural.relaxation_minimum_length);
         }
         if compression <= 0.0 {
@@ -273,9 +267,10 @@ fn invalid_longitudinal_selector_is_rejected_at_parametrisation() {
 #[test]
 fn missing_selector_preserves_the_prescribed_strategy() {
     // This construction setup intentionally has no relaxation selector.
-    let setup =
-        ConfigurationParser::from_json(include_str!("../examples/persson_coupled_setup.json"))
-            .unwrap();
+    let setup = ConfigurationParser::from_json(include_str!(
+        "../examples/persson_coupled_setup.json"
+    ))
+    .unwrap();
     let mut tyre = Pneumos::<Forma>::at_corner(CORNER);
     let mut bus = Bus::new::<Fast>(VehicleBus::default());
     tyre.parametrise(&mut bus, &setup);

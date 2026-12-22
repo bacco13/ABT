@@ -50,11 +50,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut csv = String::from("fz_N,alpha_rad,fixed_brush_fy_N,fixed_carcass_fy_N,fixed_mu,equilibrium_fy_N,equilibrium_brush_fy_N,equilibrium_mu,max_carcass_rate,dx_m,dy_m,dtheta_rad,dx_dot_mps,dy_dot_mps,dtheta_dot_radps,fx_error_N,fy_error_N,mz_error_Nm,status\n");
 
     let mut angles = vec![0.0, 1.0_f64.to_radians()];
-    angles.extend(
-        (2..=50).map(|i| ALPHA_MAX_DEG * i as f64 / 50.0_f64 * (std::f64::consts::PI / 180.0)),
-    );
+    angles.extend((2..=50).map(|i| ALPHA_MAX_DEG * i as f64 / 50.0_f64 * (std::f64::consts::PI / 180.0)));
     let positive_count = angles.len();
-    angles.extend(angles.clone().into_iter().skip(1).map(|angle| -angle));
+    angles.extend(
+        angles
+            .clone()
+            .into_iter()
+            .skip(1)
+            .map(|angle| -angle),
+    );
 
     for load in LOADS {
         let mut tyre = Tyre::new(Corner::FrontLeft);
@@ -76,8 +80,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let corner = data.tyres.at_mut(Corner::FrontLeft);
                 corner.u = SPEED;
                 // The model uses u_safe in its slip-angle definition.
-                corner.v =
-                    (SPEED * SPEED + tyre.structural.standstill_speed.powi(2)).sqrt() * angle.tan();
+                corner.v = (SPEED * SPEED + tyre.structural.standstill_speed.powi(2)).sqrt() * angle.tan();
                 corner.omega = SPEED / corner.r;
                 corner.r_loaded = corner.r - load / corner.k_z;
                 corner.w = 0.0;
@@ -98,7 +101,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let fixed_mu = data.muy;
             {
                 let d = bus.data_mut().tyres.at_mut(Corner::FrontLeft);
-                (d.dx, d.dy, d.dtheta) = (previous_state[0], previous_state[1], previous_state[2]);
+                (d.dx, d.dy, d.dtheta) = (
+                    previous_state[0],
+                    previous_state[1],
+                    previous_state[2],
+                );
             }
             let result = solver.solve(&mut tyre, &mut bus);
             let (point, status) = match result {
@@ -172,8 +179,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let mut svg = String::new();
-    writeln!(svg, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1800\" height=\"600\" viewBox=\"0 0 1800 600\">")?;
-    svg.push_str("<rect width=\"100%\" height=\"100%\" fill=\"white\"/><g font-family=\"sans-serif\" fill=\"#222\">\n");
+    writeln!(
+        svg,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1800\" height=\"600\" viewBox=\"0 0 1800 600\">"
+    )?;
+    svg.push_str(
+        "<rect width=\"100%\" height=\"100%\" fill=\"white\"/><g font-family=\"sans-serif\" fill=\"#222\">\n",
+    );
     svg.push_str("<text x=\"900\" y=\"32\" text-anchor=\"middle\" font-size=\"22\">Tyre force and friction versus slip angle, 30 m/s</text>\n");
     write_panel(
         &mut svg,
@@ -203,7 +215,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     svg.push_str("<text x=\"1475\" y=\"560\" text-anchor=\"middle\" font-size=\"13\">Dashed: zero-speed friction coefficient μ0</text>\n</g></svg>\n");
     fs::write(&svg_path, svg)?;
     fs::write(&csv_path, csv)?;
-    println!("Wrote {} and {}", svg_path.display(), csv_path.display());
+    println!(
+        "Wrote {} and {}",
+        svg_path.display(),
+        csv_path.display()
+    );
     Ok(())
 }
 
@@ -252,7 +268,11 @@ fn write_panel(
         let mut segment = Vec::new();
         for point in points {
             if let Some(force) = value(point) {
-                segment.push(format!("{:.2},{:.2}", map_x(point.angle), map_y(force)));
+                segment.push(format!(
+                    "{:.2},{:.2}",
+                    map_x(point.angle),
+                    map_y(force)
+                ));
             } else if !segment.is_empty() {
                 writeln!(
                     svg,
@@ -296,7 +316,11 @@ fn write_panel(
         let zero = map_y(0.0);
         writeln!(svg, "<line x1=\"{left}\" y1=\"{zero}\" x2=\"{}\" y2=\"{zero}\" stroke=\"#222\" stroke-width=\"1.5\" stroke-dasharray=\"5 5\"/>", left + width)?;
     }
-    writeln!(svg, "<text x=\"{}\" y=\"525\" text-anchor=\"middle\" font-size=\"14\">Slip angle α (deg, ±12°)</text>", left + width / 2.0)?;
+    writeln!(
+        svg,
+        "<text x=\"{}\" y=\"525\" text-anchor=\"middle\" font-size=\"14\">Slip angle α (deg, ±12°)</text>",
+        left + width / 2.0
+    )?;
     writeln!(svg, "<text x=\"{}\" y=\"{}\" text-anchor=\"middle\" transform=\"rotate(-90 {} {})\" font-size=\"14\">Lateral force Fy (N)</text>", left - 55.0, top + height / 2.0, left - 55.0, top + height / 2.0)?;
     Ok(())
 }
@@ -334,7 +358,11 @@ fn write_friction_panel(
         let mut segment = Vec::new();
         for point in points {
             if let Some(mu) = point.equilibrium_mu {
-                segment.push(format!("{:.2},{:.2}", map_x(point.angle), map_y(mu)));
+                segment.push(format!(
+                    "{:.2},{:.2}",
+                    map_x(point.angle),
+                    map_y(mu)
+                ));
             } else if !segment.is_empty() {
                 writeln!(
                     svg,
@@ -354,7 +382,11 @@ fn write_friction_panel(
             )?;
         }
     }
-    writeln!(svg, "<text x=\"{}\" y=\"525\" text-anchor=\"middle\" font-size=\"14\">Slip angle α (deg, ±12°)</text>", left + width / 2.0)?;
+    writeln!(
+        svg,
+        "<text x=\"{}\" y=\"525\" text-anchor=\"middle\" font-size=\"14\">Slip angle α (deg, ±12°)</text>",
+        left + width / 2.0
+    )?;
     writeln!(svg, "<text x=\"{}\" y=\"{}\" text-anchor=\"middle\" transform=\"rotate(-90 {} {})\" font-size=\"14\">Friction coefficient μy (-)</text>", left - 45.0, top + height / 2.0, left - 45.0, top + height / 2.0)?;
     Ok(())
 }

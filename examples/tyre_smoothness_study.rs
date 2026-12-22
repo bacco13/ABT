@@ -4,9 +4,9 @@
 //! The carcass equilibrium (and free-rolling kappa for Hfy) are differentiated
 //! implicitly; the nonlinear solver itself is not differentiated.
 use fabrica::{Bus, ConfigurationParser, ModelType, Passive, Tangent};
-use prodeodiff::Scalar;
 use pneumos::bus::{Corner, VehicleBus};
 use pneumos::tyre::{NaturalShape, StructureModel, Tyre, TyreEquilibriumSolver};
+use prodeodiff::Scalar;
 
 type Fast = Passive<f64>;
 type Diff = Tangent<f64, 8>;
@@ -94,7 +94,15 @@ fn force_neutral_point(
     initial_kappa_pct: f64,
     initial_state: [f64; 3],
 ) -> Result<Point, String> {
-    force_neutral_point_at_slip(tyre, bus, load, 0.0, gamma_deg, initial_kappa_pct, initial_state)
+    force_neutral_point_at_slip(
+        tyre,
+        bus,
+        load,
+        0.0,
+        gamma_deg,
+        initial_kappa_pct,
+        initial_state,
+    )
 }
 
 /// At any slip angle [deg], solve kappa [%] such that equilibrium Fx = 0 N.
@@ -295,11 +303,7 @@ fn configure(setup: &mut ConfigurationParser, corner: Corner, pressure: f64, cas
     );
     set(
         "use_shell_contact_roll",
-        if case.starts_with("no_roll") {
-            0.0
-        } else {
-            1.0
-        },
+        if case.starts_with("no_roll") { 0.0 } else { 1.0 },
     );
     set(
         "nrows",
@@ -488,7 +492,15 @@ fn lateral_peak(
     let mut end = last;
     for i in 1..=(COARSE_MAX_DEG / COARSE_STEP_DEG) as usize {
         let alpha = i as f64 * COARSE_STEP_DEG;
-        last = force_neutral_point_at_slip(tyre, bus, load, alpha, gamma_deg, last.kappa_pct, last.state)?;
+        last = force_neutral_point_at_slip(
+            tyre,
+            bus,
+            load,
+            alpha,
+            gamma_deg,
+            last.kappa_pct,
+            last.state,
+        )?;
         if last.fy < best.1.fy {
             best = (alpha, last);
         }
@@ -496,7 +508,10 @@ fn lateral_peak(
     }
     // Never describe a boundary point as an identified peak.
     if best.0 == 0.0 || best.0 >= COARSE_MAX_DEG - COARSE_STEP_DEG {
-        return Err(format!("peak not bracketed (Fz={load}, gamma={gamma_deg}, alpha={})", best.0));
+        return Err(format!(
+            "peak not bracketed (Fz={load}, gamma={gamma_deg}, alpha={})",
+            best.0
+        ));
     }
     let coarse_alpha = best.0;
     for (step, radius) in [(0.05_f64, COARSE_STEP_DEG), (0.01_f64, 0.05_f64)] {
@@ -504,7 +519,15 @@ fn lateral_peak(
         last = best.1;
         for i in -(radius / step).round() as i32..=(radius / step).round() as i32 {
             let alpha = centre + i as f64 * step;
-            last = force_neutral_point_at_slip(tyre, bus, load, alpha, gamma_deg, last.kappa_pct, last.state)?;
+            last = force_neutral_point_at_slip(
+                tyre,
+                bus,
+                load,
+                alpha,
+                gamma_deg,
+                last.kappa_pct,
+                last.state,
+            )?;
             if last.fy < best.1.fy {
                 best = (alpha, last);
             }
@@ -533,10 +556,16 @@ fn write_flattening(
     set_inputs(tyre, bus, load, 0.0, gamma_deg, 0.0, [0.0; 3]);
     let corner = tyre.corner();
     let data = bus.data_mut().tyres.at_mut(corner);
-    let passage = tyre.contact_patch.normal_load_flattening_passage::<Fast>(data)
+    let passage = tyre
+        .contact_patch
+        .normal_load_flattening_passage::<Fast>(data)
         .ok_or("normal-load shell flattening unavailable")?;
     let actual_fz = data.f_z;
-    let total = passage.ribs.iter().map(|r| r.normal_force).sum::<f64>();
+    let total = passage
+        .ribs
+        .iter()
+        .map(|r| r.normal_force)
+        .sum::<f64>();
     assert!((total - actual_fz).abs() < 1e-6 * load);
     // Rib-averaged transverse gradient at the same physical x. This is a
     // diagnostic derivative of road-projected D_y, not meridional shell strain.
@@ -546,7 +575,11 @@ fn write_flattening(
         }
         for j in 0..=INTERVALS {
             let x = rib.length * (j as f64 / INTERVALS as f64 - 0.5);
-            let at = |i, x| passage.normal_load_flattening_at(i, x).expect("flattening profile");
+            let at = |i, x| {
+                passage
+                    .normal_load_flattening_at(i, x)
+                    .expect("flattening profile")
+            };
             let [dx, dy] = at(rib_index, x);
             let [dxp, dyp] = at(rib_index, x + H);
             let [dxm, dym] = at(rib_index, x - H);
@@ -554,9 +587,10 @@ fn write_flattening(
             let dydx = (dyp - dym) / (2.0 * H);
             let lo = rib_index.saturating_sub(1);
             let hi = (rib_index + 1).min(passage.ribs.len() - 1);
-            let dy_dy = (at(hi, x)[1] - at(lo, x)[1])
-                / (passage.ribs[hi].center - passage.ribs[lo].center);
-            assert!([dx, dy, dxdx, dydx, dy_dy].iter().all(|v| v.is_finite()));
+            let dy_dy = (at(hi, x)[1] - at(lo, x)[1]) / (passage.ribs[hi].center - passage.ribs[lo].center);
+            assert!([dx, dy, dxdx, dydx, dy_dy]
+                .iter()
+                .all(|v| v.is_finite()));
             println!("{case},{},{pressure},{load},{gamma_deg},{rib_index},{x},{},{},{},{dx},{dy},{dxdx},{dydx},{dy_dy},{actual_fz}", corner.name(), rib.center, rib.length, rib.width);
         }
     }
@@ -564,7 +598,9 @@ fn write_flattening(
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let case = std::env::args().nth(1).unwrap_or_else(|| "baseline".into());
+    let case = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| "baseline".into());
     let pressure = std::env::args()
         .nth(2)
         .map(|s| s.parse::<f64>())
@@ -596,7 +632,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|s| s.parse::<usize>())
         .transpose()?
         .unwrap_or(12000);
-    let target_corner = std::env::args().nth(9).filter(|name| name != "all");
+    let target_corner = std::env::args()
+        .nth(9)
+        .filter(|name| name != "all");
     let output_mode = std::env::args().nth(10);
     let pressure_panels = output_mode.as_deref() == Some("panels");
     let peak_mode = output_mode.as_deref() == Some("peak");
@@ -665,8 +703,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     (-10..=10).map(|i| i as f64 * 0.5).collect()
                 };
                 for gamma in angles {
-                    let (alpha, peak, coarse_alpha) =
-                        lateral_peak(&mut tyre, &mut fast, load, gamma)?;
+                    let (alpha, peak, coarse_alpha) = lateral_peak(&mut tyre, &mut fast, load, gamma)?;
                     let reference_mu = fast.data().tyres.at(corner).mu_static;
                     assert!(peak.fx.abs() < 0.0001);
                     println!("{case},{},{pressure},{load},{gamma},{alpha},{},{},{},{},{reference_mu},{coarse_alpha}", corner.name(), peak.kappa_pct, peak.fx, peak.fy, -peak.fy / load);
@@ -674,7 +711,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 continue;
             }
             if flattening_mode {
-                write_flattening(&mut tyre, &mut fast, load, gamma0, &case, pressure)?;
+                write_flattening(
+                    &mut tyre, &mut fast, load, gamma0, &case, pressure,
+                )?;
                 continue;
             }
             if pressure_panels {
@@ -694,7 +733,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
                 let panels = tyre.contact_stresses(&mut fast);
                 let d = fast.data().tyres.at(corner);
-                let normal: f64 = panels.iter().map(|p| p.pressure * p.length * p.width).sum();
+                let normal: f64 = panels
+                    .iter()
+                    .map(|p| p.pressure * p.length * p.width)
+                    .sum();
                 assert!(
                     (normal - d.f_z).abs() < (1e-8 * load).max(1e-6),
                     "panel load {normal} does not match Fz {}",
@@ -723,14 +765,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 continue;
             }
             let result = (|| -> Result<[f64; 14], String> {
-                let zero = carcass_point(&mut tyre, &mut fast, load, 0.0, gamma0, 0.0, previous)?;
+                let zero = carcass_point(
+                    &mut tyre, &mut fast, load, 0.0, gamma0, 0.0, previous,
+                )?;
                 if case.contains("warm") || case.contains("descending") {
                     previous = zero.state;
                 }
-                let cfy = -automatic_cfy(&mut tyre, &mut diff, load, zero.state, 0.0, gamma0)
-                    .ok_or("singular Cfy")?;
-                let roll =
-                    force_neutral_point(&mut tyre, &mut fast, load, gamma0, 0.0, zero.state)?;
+                let cfy = -automatic_cfy(
+                    &mut tyre, &mut diff, load, zero.state, 0.0, gamma0,
+                )
+                .ok_or("singular Cfy")?;
+                let roll = force_neutral_point(
+                    &mut tyre, &mut fast, load, gamma0, 0.0, zero.state,
+                )?;
                 let cfy_neutral = -automatic_cfy(
                     &mut tyre,
                     &mut diff,
@@ -759,8 +806,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     roll.fy,
                 ];
                 let h = fd_step;
-                let cp = carcass_point(&mut tyre, &mut fast, load, h, gamma0, 0.0, zero.state)?;
-                let cm = carcass_point(&mut tyre, &mut fast, load, -h, gamma0, 0.0, zero.state)?;
+                let cp = carcass_point(
+                    &mut tyre, &mut fast, load, h, gamma0, 0.0, zero.state,
+                )?;
+                let cm = carcass_point(
+                    &mut tyre, &mut fast, load, -h, gamma0, 0.0, zero.state,
+                )?;
                 let hp = force_neutral_point(
                     &mut tyre,
                     &mut fast,

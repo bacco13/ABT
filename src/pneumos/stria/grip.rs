@@ -40,10 +40,7 @@ pub(super) struct GripInput<V> {
 /// history grip by the current cold envelope; the decoupled law blends
 /// cold and hot ratios as mu = mu_c * (h + (1-h)*exp(-s/r0)).
 #[inline(always)]
-pub(super) fn coefficient<M: ModelType>(
-    law: GripLaw<'_, M::Scalar>,
-    input: GripInput<M::Value>,
-) -> M::Value {
+pub(super) fn coefficient<M: ModelType>(law: GripLaw<'_, M::Scalar>, input: GripInput<M::Value>) -> M::Value {
     let GripLaw {
         compound,
         persson_coupled,
@@ -64,12 +61,14 @@ pub(super) fn coefficient<M: ModelType>(
         cold_fraction,
     } = input;
     let zero = M::c(0.0);
-    let cold_factor = if persson_coupled { // [-] temperature-dependent cold friction factor
+    let cold_factor = if persson_coupled {
+        // [-] temperature-dependent cold friction factor
         compound.persson_cold_factor::<M>(temperature)
     } else {
         zero
     };
-    let cold_base = if persson_coupled { // [-] cold friction coefficient before sliding reductions
+    let cold_base = if persson_coupled {
+        // [-] cold friction coefficient before sliding reductions
         reference_friction * cold_factor
     } else if local_grip_feedback && (M::DIRECTIONS != 0 || temperature != entry_temperature) {
         // Active values still evaluate the live temperature derivative.
@@ -77,7 +76,8 @@ pub(super) fn coefficient<M: ModelType>(
     } else {
         zero_speed_friction
     };
-    let speed_friction = if speed_sensitive_friction { // [-] speed-dependent friction contribution
+    let speed_friction = if speed_sensitive_friction {
+        // [-] speed-dependent friction contribution
         compound.treadsim_friction::<M>(cold_base, belt_speed)
     } else {
         cold_base

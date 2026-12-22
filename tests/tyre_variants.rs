@@ -1,11 +1,9 @@
-use fabrica::{
-    BaseModel, Bus, ConfigurationParser, ModelType, Passive, SubModel, Tangent,
-};
+use fabrica::{BaseModel, Bus, ConfigurationParser, ModelType, Passive, SubModel, Tangent};
 use pneumos::{
     bus::{Corner, TyreData, VehicleBus},
     tyre::{
-        ContactModel, CrownLumped, Legacy, NakajimaRing, NaturalShape, Tyre,
-        TyreEquilibriumSolver, TyreVariant,
+        ContactModel, CrownLumped, Legacy, NakajimaRing, NaturalShape, Tyre, TyreEquilibriumSolver,
+        TyreVariant,
     },
 };
 
@@ -13,7 +11,10 @@ type Fast = Passive<f64>;
 type Diff = Tangent<f64, 8>;
 
 fn natural_setup() -> ConfigurationParser {
-    ConfigurationParser::from_json(include_str!("../examples/persson_coupled_setup.json")).unwrap()
+    ConfigurationParser::from_json(include_str!(
+        "../examples/persson_coupled_setup.json"
+    ))
+    .unwrap()
 }
 
 fn crown_setup() -> ConfigurationParser {
@@ -42,11 +43,20 @@ fn nakajima_setup() -> ConfigurationParser {
     for corner in Corner::EACH {
         let key = format!("tyres.{}", corner.name());
         setup.set_string(&format!("{key}.loaded_radius_model"), "spring");
-        setup.set(&format!("{key}.crown_lateral_foundation"), 90_000.0);
-        setup.set(&format!("{key}.construction.belt.bending_rigidity_factor"), 1.0);
+        setup.set(
+            &format!("{key}.crown_lateral_foundation"),
+            90_000.0,
+        );
+        setup.set(
+            &format!("{key}.construction.belt.bending_rigidity_factor"),
+            1.0,
+        );
         // This geometry cannot build a shell, even if construction is enabled.
         setup.set(&format!("{key}.construction.enabled"), 1.0);
-        setup.set(&format!("{key}.construction.sidewall_length"), -1.0);
+        setup.set(
+            &format!("{key}.construction.sidewall_length"),
+            -1.0,
+        );
     }
     setup
 }
@@ -59,9 +69,7 @@ fn close(actual: f64, expected: f64, tolerance: f64) {
     );
 }
 
-fn tyre_bus<M: ModelType, V: TyreVariant>(
-    setup: &ConfigurationParser,
-) -> (Tyre<V>, Bus<VehicleBus<M>>) {
+fn tyre_bus<M: ModelType, V: TyreVariant>(setup: &ConfigurationParser) -> (Tyre<V>, Bus<VehicleBus<M>>) {
     let mut bus = Bus::new::<M>(VehicleBus::default());
     let mut tyre = Tyre::<V>::at_corner(Corner::FrontLeft);
     tyre.parametrise(&mut bus, setup);
@@ -142,11 +150,18 @@ fn typed_natural_shape_matches_legacy_at_forward_reverse_stopped_and_lift_off() 
         typed.evaluate(&mut new);
         let old_data = &old.data().tyres.fl;
         let new_data = &new.data().tyres.fl;
-        for (a, b) in snapshot(new_data).into_iter().zip(snapshot(old_data)) {
+        for (a, b) in snapshot(new_data)
+            .into_iter()
+            .zip(snapshot(old_data))
+        {
             close(a, b, 1e-12);
         }
-        let old_ribs = legacy.contact_patch.midspan_pressure::<Fast>(old_data);
-        let new_ribs = typed.contact_patch.midspan_pressure::<Fast>(new_data);
+        let old_ribs = legacy
+            .contact_patch
+            .midspan_pressure::<Fast>(old_data);
+        let new_ribs = typed
+            .contact_patch
+            .midspan_pressure::<Fast>(new_data);
         assert_eq!(new_ribs.len(), old_ribs.len());
         for ((a, p), (b, q)) in new_ribs.into_iter().zip(old_ribs) {
             close(a.length, b.length, 1e-12);
@@ -234,8 +249,14 @@ fn global_modifiers_reach_each_brush_structure_and_stationary_contact() {
             tyre.contact_patch(&mut bus);
             let d = &mut bus.data_mut().tyres.fl;
             let response = tyre.structural.prepare::<Fast>(d);
-            tyre.structural.profile::<Fast>(d, Corner::FrontLeft, response);
-            let structure = [d.k_lateral_effective, d.k_torsional, d.f_y, d.belt_bending_deflection_lateral];
+            tyre.structural
+                .profile::<Fast>(d, Corner::FrontLeft, response);
+            let structure = [
+                d.k_lateral_effective,
+                d.k_torsional,
+                d.f_y,
+                d.belt_bending_deflection_lateral,
+            ];
             operating_point::<Fast>(&mut bus, 5500.0, 0.0, [0.0, 0.0, 0.0]);
             bus.data_mut().tyres.fl.dx = 0.0;
             tyre.evaluate(&mut bus);
@@ -245,7 +266,11 @@ fn global_modifiers_reach_each_brush_structure_and_stationary_contact() {
         let (base, grip) = sample(&setup);
         let (changed, modified_grip) = sample(&modified);
         assert!(base[3].abs() > 1e-6 && grip > 1000.0);
-        for ((value, reference), factor) in changed.into_iter().zip(base).zip([1.25, 1.5, 1.25, 1.25 / 2.0]) {
+        for ((value, reference), factor) in changed
+            .into_iter()
+            .zip(base)
+            .zip([1.25, 1.5, 1.25, 1.25 / 2.0])
+        {
             close(value, reference * factor, 1e-12);
         }
         close(modified_grip, grip * 0.9, 1e-12);
@@ -276,7 +301,9 @@ fn bending_and_yaw_modifiers_act_on_separate_belt_load_responses() {
             d.dy = fy / d.k_lateral_effective;
             d.dtheta = mz / d.k_torsional;
             let response = tyre.structural.prepare::<Fast>(d);
-            let belt = tyre.structural.profile::<Fast>(d, Corner::FrontLeft, response);
+            let belt = tyre
+                .structural
+                .profile::<Fast>(d, Corner::FrontLeft, response);
             close(d.f_y, fy, 1e-12);
             close(d.m_z, mz, 1e-12);
 
@@ -286,20 +313,30 @@ fn bending_and_yaw_modifiers_act_on_separate_belt_load_responses() {
                 let [ux, uy] = belt.in_plane_displacement(x, y, 0.0, 1.0);
                 [ux, uy - d.dy, belt.slope_at(x)]
             });
-            (motion, d.k_torsional, d.belt_bending_deflection_lateral)
+            (
+                motion,
+                d.k_torsional,
+                d.belt_bending_deflection_lateral,
+            )
         };
 
-        for (key, multiplier, fy_scale, mz_scale) in [
-            ("k_bend", 2.0, 0.5, 1.0),
-            ("k_tors", 3.0, 1.0, 1.0 / 3.0),
-        ] {
+        for (key, multiplier, fy_scale, mz_scale) in
+            [("k_bend", 2.0, 0.5, 1.0), ("k_tors", 3.0, 1.0, 1.0 / 3.0)]
+        {
             let mut modified = setup.clone();
             modified.set(&format!("tyres.modifiers.{key}"), multiplier);
             for (fy, mz, shape_scale) in [(1100.0, 0.0, fy_scale), (0.0, 75.0, mz_scale)] {
                 let (base, base_kt, base_bend) = sample(&setup, fy, mz);
                 let (scaled, scaled_kt, scaled_bend) = sample(&modified, fy, mz);
-                assert!(base.iter().flatten().any(|value| value.abs() > 1e-6));
-                for (base, scaled) in base.into_iter().flatten().zip(scaled.into_iter().flatten()) {
+                assert!(base
+                    .iter()
+                    .flatten()
+                    .any(|value| value.abs() > 1e-6));
+                for (base, scaled) in base
+                    .into_iter()
+                    .flatten()
+                    .zip(scaled.into_iter().flatten())
+                {
                     close(scaled, base * shape_scale, 1e-12);
                 }
                 close(scaled_kt, base_kt / mz_scale, 1e-12);
@@ -335,7 +372,10 @@ fn arcus_coefficient_setups() -> (ConfigurationParser, ConfigurationParser) {
         ("density", density),
         ("bending_rigidity_factor", factor),
     ] {
-        laminate.set(&format!("tyres.fl.construction.belt.{key}"), value);
+        laminate.set(
+            &format!("tyres.fl.construction.belt.{key}"),
+            value,
+        );
     }
 
     let mut coefficients = laminate.clone();
@@ -367,7 +407,10 @@ fn arcus_input_modes_share_the_complete_tyre_response() {
             tyre.evaluate(&mut bus);
             snapshot(&bus.data().tyres.fl)
         };
-        for (lhs, rhs) in evaluate(&laminate).into_iter().zip(evaluate(&coefficients)) {
+        for (lhs, rhs) in evaluate(&laminate)
+            .into_iter()
+            .zip(evaluate(&coefficients))
+        {
             close(lhs, rhs, 1e-12);
         }
     }

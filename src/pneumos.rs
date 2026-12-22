@@ -35,36 +35,35 @@ mod variants;
 
 // Compatibility paths for existing callers.
 pub use self::{
-    altus as loaded_radius, limen as low_speed, materia as compound, orma as contact_patch,
-    stria as brush, thermos as thermal, tiber as structure, trochus as wheel,
+    altus as loaded_radius, limen as low_speed, materia as compound, orma as contact_patch, stria as brush,
+    thermos as thermal, tiber as structure, trochus as wheel,
 };
 
 pub use crate::{lentus::Lentus, principia::Principia};
 pub use altus::{
-    Altus, AltusConfigured, AltusModel, AltusShell, AltusSpring, ConfiguredLoadedRadius,
-    LoadedRadius, LoadedRadiusModel, ShellRadius, SpringRadius,
+    Altus, AltusConfigured, AltusModel, AltusShell, AltusSpring, ConfiguredLoadedRadius, LoadedRadius,
+    LoadedRadiusModel, ShellRadius, SpringRadius,
 };
 pub use catalog::PneumosModel;
-pub use corner_setup::CornerSetup;
 pub(crate) use corner_setup::tyre_modifier;
+pub use corner_setup::CornerSetup;
 pub use equilibrium::{EquilibriumError, EquilibriumReport, TyreEquilibriumSolver};
 pub use limen::{Limen, LowSpeedContact};
 pub use materia::{Compound, Materia};
 pub use natural::{NaturalConstruction, NaturalSection};
 pub use orma::{
-    ConstructionContact, ContactModel, ContactPatch, CrownContact, Orma, OrmaCrown, OrmaModel,
-    OrmaShell,
+    ConstructionContact, ContactModel, ContactPatch, CrownContact, Orma, OrmaCrown, OrmaModel, OrmaShell,
 };
-pub use stria::{BrushPanel, BrushEnvironment, BrushModel, BrushOutput, Stria, TreadSimInput};
+pub use stria::{BrushEnvironment, BrushModel, BrushOutput, BrushPanel, Stria, TreadSimInput};
 pub use thermos::{ThermalModel, Thermos};
 pub use tiber::{
-    BeltInput, BeltProfile, CrownTiber, FourierBending, LumpedStructure, RelaxationModel,
-    StructuralModel, StructureModel, Tiber, TiberLumped, TiberModel, TiberRing,
+    BeltInput, BeltProfile, CrownTiber, FourierBending, LumpedStructure, RelaxationModel, StructuralModel,
+    StructureModel, Tiber, TiberLumped, TiberModel, TiberRing,
 };
 pub use trochus::{Trochus, WheelModel};
 pub use variants::{
-    Arcus, Configured, Corona, CrownLumped, Forma, Legacy, NakajimaRing, NaturalShape,
-    PneumosVariant, PrescribedCrown, TyreVariant,
+    Arcus, Configured, Corona, CrownLumped, Forma, Legacy, NakajimaRing, NaturalShape, PneumosVariant,
+    PrescribedCrown, TyreVariant,
 };
 
 /// The split primal/tangent kernels apply to first-order arithmetic.
@@ -78,17 +77,17 @@ pub const STANDSTILL_SPEED: f64 = 0.25; // [m/s] smooth minimum speed scale
 /// The composed tyre submodels for one corner.
 #[derive(Debug)]
 pub struct Pneumos<V: PneumosVariant = Configured> {
-    pub wheel: Trochus, // Trochus: wheel spin, slip and unsprung dynamics
-    pub loaded_radius: Altus, // Altus: vertical force, damping and loaded radius
-    radius_model: V::Radius, // selected vertical elastic law
-    vertical_stiffness_scale: f64, // [-] vertical force/stiffness multiplier
-    adaptive_brush_mesh: bool, // [-] use adaptive longitudinal panel distribution
-    pub contact_patch: V::Contact, // Orma: loaded footprint, pressure and shell flattening
-    pub compound: Materia, // Materia: rubber moduli and friction law
-    pub brush: Stria, // Stria: one rolling tread passage per rib
-    pub low_speed: Limen, // Limen: friction limit and low-speed contact
-    pub structural: V::Structure, // Tiber: belt geometry, stiffness and force memory
-    pub thermal: Thermos, // Thermos: thermal network and inflation pressure
+    pub wheel: Trochus,                      // Trochus: wheel spin, slip and unsprung dynamics
+    pub loaded_radius: Altus,                // Altus: vertical force, damping and loaded radius
+    radius_model: V::Radius,                 // selected vertical elastic law
+    vertical_stiffness_scale: f64,           // [-] vertical force/stiffness multiplier
+    adaptive_brush_mesh: bool,               // [-] use adaptive longitudinal panel distribution
+    pub contact_patch: V::Contact,           // Orma: loaded footprint, pressure and shell flattening
+    pub compound: Materia,                   // Materia: rubber moduli and friction law
+    pub brush: Stria,                        // Stria: one rolling tread passage per rib
+    pub low_speed: Limen,                    // Limen: friction limit and low-speed contact
+    pub structural: V::Structure,            // Tiber: belt geometry, stiffness and force memory
+    pub thermal: Thermos,                    // Thermos: thermal network and inflation pressure
     natural_section: Option<NaturalSection>, // reference inflated construction, solved at initialization
 }
 
@@ -169,11 +168,7 @@ impl<V: PneumosVariant> Pneumos<V> {
     /// Read legacy setup values and the explicit multi-rib brush setup.
     /// Existing vehicle setup keys remain valid; the old longitudinal and
     /// lateral friction values provide defaults when `mu_static` is absent.
-    pub fn parametrise<M: ModelType>(
-        &mut self,
-        bus: &mut Bus<VehicleBus<M>>,
-        setup: &ConfigurationParser,
-    ) {
+    pub fn parametrise<M: ModelType>(&mut self, bus: &mut Bus<VehicleBus<M>>, setup: &ConfigurationParser) {
         let setup = CornerSetup {
             parser: setup,
             corner: self.wheel.corner(),
@@ -233,8 +228,10 @@ impl<V: PneumosVariant> Pneumos<V> {
 
     /// Membrane area and hexic footprint dimensions, after vertical load.
     pub fn contact_patch<M: ModelType>(&mut self, bus: &mut Bus<VehicleBus<M>>) {
-        self.contact_patch
-            .evaluate::<M>(bus.data_mut().tyres.at_mut(self.wheel.corner()), false);
+        self.contact_patch.evaluate::<M>(
+            bus.data_mut().tyres.at_mut(self.wheel.corner()),
+            false,
+        );
     }
 
     /// Prepare the solved footprint after normal force, retaining its pressure passage for the
@@ -243,8 +240,10 @@ impl<V: PneumosVariant> Pneumos<V> {
         &self,
         bus: &mut Bus<VehicleBus<M>>,
     ) -> Option<ContactPassage<M::Value>> {
-        self.contact_patch
-            .evaluate::<M>(bus.data_mut().tyres.at_mut(self.wheel.corner()), true)
+        self.contact_patch.evaluate::<M>(
+            bus.data_mut().tyres.at_mut(self.wheel.corner()),
+            true,
+        )
     }
 
     /// Materia stiffness `G/t` corrected by the current patch area.
@@ -262,7 +261,10 @@ impl<V: PneumosVariant> Pneumos<V> {
     /// Evaluate forces and return the actual integrated rolling-brush panels.
     /// The normal force stage must already have been evaluated on the bus.
     /// No additional traversal is performed by this diagnostic entry point.
-    pub fn contact_stresses<M: ModelType>(&mut self, bus: &mut Bus<VehicleBus<M>>) -> Vec<BrushPanel<M::Value>> {
+    pub fn contact_stresses<M: ModelType>(
+        &mut self,
+        bus: &mut Bus<VehicleBus<M>>,
+    ) -> Vec<BrushPanel<M::Value>> {
         let mut samples = Vec::new();
         self.evaluate_forces(bus, None, Some(&mut samples));
         samples
@@ -315,7 +317,8 @@ impl<V: PneumosVariant> Pneumos<V> {
         let belt = self
             .structural
             .profile::<M>(d, self.wheel.corner(), prepared);
-        self.contact_patch.pressure_centre::<M>(d, &passage);
+        self.contact_patch
+            .pressure_centre::<M>(d, &passage);
         let loads = [d.f_x, d.f_y, d.m_z]; // [N, N m] carried Fx, Fy and Mz before the low-speed limit
 
         // Stria: integrate the rolling tread traction once, including shell flattening.
@@ -334,15 +337,17 @@ impl<V: PneumosVariant> Pneumos<V> {
         self.structural
             .update_relaxation_lengths::<M>(d, self.low_speed.weight::<M>(d.omega * d.r));
         if (d.omega * d.r).abs() <= M::c(parameters::PASSAGE_SPEED_EPSILON) {
-            d.friction_capacity = self.low_speed.stationary_capacity::<M, V::Contact>(
-                d,
-                &self.compound,
-                &passage,
-                belt,
-                self.brush.tread_segments,
-                self.contact_patch.longitudinal_pressure(),
-                belt_width,
-            );
+            d.friction_capacity = self
+                .low_speed
+                .stationary_capacity::<M, V::Contact>(
+                    d,
+                    &self.compound,
+                    &passage,
+                    belt,
+                    self.brush.tread_segments,
+                    self.contact_patch.longitudinal_pressure(),
+                    belt_width,
+                );
             if d.f_z > M::c(0.0) {
                 // The passage has no samples at rest; expose the effective
                 // capacity per normal load instead of a misleading zero mu.
@@ -359,7 +364,8 @@ impl<V: PneumosVariant> Pneumos<V> {
         // The stationary law has no resolved spin couple. Use the same
         // rolling-passage share in the wheel equation and energy balance.
         d.m_camber_spin = d.m_camber_spin * (M::c(1.0) - self.low_speed.weight::<M>(d.omega * d.r));
-        self.low_speed.blend_target::<M>(d, limit, force_scale);
+        self.low_speed
+            .blend_target::<M>(d, limit, force_scale);
         self.low_speed.guard_energy::<M>(d);
         self.low_speed.blend_heat::<M>(d, &mut heat);
         self.wheel.forces::<M>(d);

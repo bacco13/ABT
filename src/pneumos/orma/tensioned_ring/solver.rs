@@ -18,7 +18,9 @@ impl SectionPatch<f64> {
         let residual_tolerance = self.tolerance.load_relative * target;
         let mut lo = floor;
         let mut hi = lo + 0.02;
-        let mut depth = unrolled.filter(|&start| start > floor).unwrap_or(hi); // [m] road indentation from the unloaded crown
+        let mut depth = unrolled
+            .filter(|&start| start > floor)
+            .unwrap_or(hi); // [m] road indentation from the unloaded crown
         let mut balance = self.geometric_load::<KEEP_ROWS>(depth, centre, count, None, rows)?;
         if (balance.load - target).abs() <= residual_tolerance
             && balance.slope.is_finite()
@@ -34,8 +36,7 @@ impl SectionPatch<f64> {
                 return None;
             }
             hi = hi.max(depth + 2.0 * (target - balance.load) / balance.slope);
-            let mut upper =
-                self.geometric_load::<false>(hi, centre, count, Some(&balance), &mut [])?;
+            let mut upper = self.geometric_load::<false>(hi, centre, count, Some(&balance), &mut [])?;
             for _ in 0..24 {
                 if upper.load >= target {
                     break;
@@ -66,8 +67,7 @@ impl SectionPatch<f64> {
             } else {
                 0.5 * (lo + hi)
             };
-            balance =
-                self.geometric_load::<KEEP_ROWS>(depth, centre, count, Some(&balance), rows)?;
+            balance = self.geometric_load::<KEEP_ROWS>(depth, centre, count, Some(&balance), rows)?;
         }
         None
     }
@@ -111,7 +111,7 @@ impl SectionPatch<f64> {
     /// the contribution from moving rib edges and quadrature nodes.
     pub(super) fn geometric_load<const KEEP_ROWS: bool>(
         &self,
-        depth: f64, // [m] road indentation from the unloaded crown
+        depth: f64,  // [m] road indentation from the unloaded crown
         centre: f64, // [m] centreline contact location
         count: usize,
         previous: Option<&LoadAtDepth>,

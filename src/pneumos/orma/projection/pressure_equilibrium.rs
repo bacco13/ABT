@@ -177,7 +177,8 @@ impl PrimalWorkspace {
 
     /// Solve the normalized equality-constrained Newton direction.
     fn direction(&mut self, w: &[f64], active: &[usize]) -> Option<()> {
-        self.factor.factor_active(&self.hessian, active, 0.0)?;
+        self.factor
+            .factor_active(&self.hessian, active, 0.0)?;
         let centre = self.gradient[0];
         for i in 0..w.len() {
             self.step[i] = centre - self.gradient[i];
@@ -239,15 +240,19 @@ fn barrier_predictor(
 fn primal(a: &RibMatrix<f64>, b: &[f64], beta: f64, active: &[usize]) -> Option<Vec<f64>> {
     let n = b.len();
     let hard = equilibrium(a, b, 1.0);
-    if let Some(start) = hard.as_ref().and_then(|e| barrier_predictor(a, b, beta, e)) {
+    if let Some(start) = hard
+        .as_ref()
+        .and_then(|e| barrier_predictor(a, b, beta, e))
+    {
         if let Some(weights) = primal_from(a, b, beta, active, start) {
             return Some(weights);
         }
     }
     let start = (0..n)
         .map(|i| {
-            hard.as_ref()
-                .map_or(1.0 / n as f64, |e| 0.98 * e.forces[i] + 0.02 / n as f64)
+            hard.as_ref().map_or(1.0 / n as f64, |e| {
+                0.98 * e.forces[i] + 0.02 / n as f64
+            })
         })
         .collect();
     let result = primal_from(a, b, beta, active, start);
@@ -286,8 +291,8 @@ fn primal_from(
         }
         workspace.direction(&w, active)?;
         let step = &workspace.step; // [-] Newton correction to the normalized load fractions
-        // Evaluate the objective change analytically, avoiding subtraction
-        // of nearly equal objective values at a converged pressure.
+                                    // Evaluate the objective change analytically, avoiding subtraction
+                                    // of nearly equal objective values at a converged pressure.
         let mean = 0.5 * (hi + lo);
         let slope = step
             .iter()
@@ -295,7 +300,14 @@ fn primal_from(
             .map(|(&d, &g)| d * (g - mean))
             .sum::<f64>();
         let quad = (0..n)
-            .map(|i| step[i] * a[i].iter().zip(step).map(|(&x, &y)| x * y).sum::<f64>())
+            .map(|i| {
+                step[i]
+                    * a[i]
+                        .iter()
+                        .zip(step)
+                        .map(|(&x, &y)| x * y)
+                        .sum::<f64>()
+            })
             .sum::<f64>();
         let mut boundary = 1.0_f64;
         for (&x, &d) in w.iter().zip(step) {
@@ -382,9 +394,14 @@ mod tests {
     #[test]
     fn positive_loads_and_force_conservation_even_during_support_changes() {
         for gap in [0.0, 0.001, 0.01, 0.1, 10.0] {
-            let f =
-                smooth_residual_loads(&compliance::<f64>(), &[0.0, gap, -0.002], 500.0, 0.5, false)
-                    .unwrap();
+            let f = smooth_residual_loads(
+                &compliance::<f64>(),
+                &[0.0, gap, -0.002],
+                500.0,
+                0.5,
+                false,
+            )
+            .unwrap();
             assert!(f.iter().all(|&x| x > 0.0));
             assert!((f.iter().sum::<f64>() - 500.0).abs() < 1e-9);
         }
@@ -400,9 +417,19 @@ mod tests {
         Ad::seed(&mut force, 1);
         let loads = smooth_residual_loads(&compliance(), &gap, force, 0.5, false).unwrap();
         let evaluate = |g, f| {
-            smooth_residual_loads(&compliance::<f64>(), &[0.0, g, -0.002], f, 0.5, false).unwrap()
+            smooth_residual_loads(
+                &compliance::<f64>(),
+                &[0.0, g, -0.002],
+                f,
+                0.5,
+                false,
+            )
+            .unwrap()
         };
-        let (gp, gm) = (evaluate(0.001 + 1e-8, 500.0), evaluate(0.001 - 1e-8, 500.0));
+        let (gp, gm) = (
+            evaluate(0.001 + 1e-8, 500.0),
+            evaluate(0.001 - 1e-8, 500.0),
+        );
         let (fp, fm) = (evaluate(0.001, 500.001), evaluate(0.001, 499.999));
         for (i, &load) in loads.iter().enumerate() {
             let gd = (gp[i] - gm[i]) / 2e-8;
@@ -418,6 +445,14 @@ mod tests {
                 .abs()
                 < 1e-7
         );
-        assert!((loads.iter().map(|&x| Ad::derivative(x, 1)).sum::<f64>() - 1.0).abs() < 1e-12);
+        assert!(
+            (loads
+                .iter()
+                .map(|&x| Ad::derivative(x, 1))
+                .sum::<f64>()
+                - 1.0)
+                .abs()
+                < 1e-12
+        );
     }
 }

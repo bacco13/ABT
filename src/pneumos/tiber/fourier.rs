@@ -24,7 +24,7 @@ pub struct LaminateShear {
 #[derive(Debug)]
 pub(super) struct ShearCoefficients {
     pub(super) uniform_translation: f64, // [m/N] uniform lateral force compliance
-    pub(super) uniform_rotation: f64, // [rad/(N m)] uniform rotational compliance
+    pub(super) uniform_rotation: f64,    // [rad/(N m)] uniform rotational compliance
     translation: [f64; MOMENT_HARMONICS], // [m/N] lateral force compliance by harmonic
     // Rotation per lateral displacement, and rotation compliance with
     // mean lateral translation held fixed, in the cosine force phase.
@@ -38,7 +38,10 @@ impl ShearCoefficients {
     /// H [m/N], J [rad/N], L [rad/(N m)]; positivity enforces elastic energy.
     pub(super) fn from_shell(response: &[[f64; 3]]) -> Self {
         let uniform_rotation = response[0][2]; // [rad/(N m)] uniform rotational compliance
-        assert!(uniform_rotation > 0.0, "singular uniform belt rotation");
+        assert!(
+            uniform_rotation > 0.0,
+            "singular uniform belt rotation"
+        );
         let conditional = std::array::from_fn(|i| {
             let [translation, cross, rotation] = response[i + 1]; // [m/N, rad/N, rad/(N m)] modal translation, cross and yaw compliance
             let ratio = cross / translation; // [rad/m] crown rotation per unit lateral translation
@@ -60,8 +63,8 @@ impl ShearCoefficients {
 
 #[derive(Debug)]
 pub(super) struct LiveShear {
-    pub(super) pressure: f64, // [Pa] reference or current tyre pressure
-    pub(super) pressure_step: f64, // [Pa] pressure increment used for live correction
+    pub(super) pressure: f64,           // [Pa] reference or current tyre pressure
+    pub(super) pressure_step: f64,      // [Pa] pressure increment used for live correction
     pub(super) omega_squared_step: f64, // [rad²/s²] squared-spin increment used for live correction
     // Slopes with respect to normalized pressure and squared spin. The
     // compliance slope acts on its logarithm to retain positive energy.
@@ -73,8 +76,8 @@ impl LiveShear {
     /// Fit pressure and squared-spin corrections to the reference modal compliance while preserving
     /// positive elastic energy.
     pub(super) fn new(
-        pressure: f64, // [Pa] reference or current tyre pressure
-        pressure_step: f64, // [Pa] pressure increment used for live correction
+        pressure: f64,           // [Pa] reference or current tyre pressure
+        pressure_step: f64,      // [Pa] pressure increment used for live correction
         omega_squared_step: f64, // [rad²/s²] squared-spin increment used for live correction
         reference: &ShearCoefficients,
         lo: &ShearCoefficients,
@@ -170,7 +173,10 @@ impl WidthShear {
             .zip(width)
             .map(|(&[h, cross, angular], width)| {
                 let conditional = angular - cross * cross / h;
-                assert!(h > 0.0 && conditional > 0.0, "singular width warp response");
+                assert!(
+                    h > 0.0 && conditional > 0.0,
+                    "singular width warp response"
+                );
                 width.map(|[wv, wm]| [wv / h, (wm - cross * wv / h) / conditional])
             })
             .collect();
@@ -191,13 +197,13 @@ pub(super) fn width_shapes<V: Scalar>(y: V, half_width: f64) -> [V; 2] {
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct WidthWarp<V> {
-    pub(super) half_width: f64, // [m] lateral half-width
-    pub(super) lateral_mean: V, // [m] mean higher-mode lateral displacement amplitude
-    pub(super) axial_mean: V, // [-] mean width-scaled longitudinal warp amplitude
+    pub(super) half_width: f64,                // [m] lateral half-width
+    pub(super) lateral_mean: V,                // [m] mean higher-mode lateral displacement amplitude
+    pub(super) axial_mean: V,                  // [-] mean width-scaled longitudinal warp amplitude
     pub(super) lateral_cosine: [V; HARMONICS], // [m] cosine lateral warp amplitudes
-    pub(super) lateral_sine: [V; HARMONICS], // [m] sine lateral warp amplitudes
-    pub(super) axial_cosine: [V; HARMONICS], // [-] cosine width-scaled longitudinal warp amplitudes
-    pub(super) axial_sine: [V; HARMONICS], // [-] sine width-scaled longitudinal warp amplitudes
+    pub(super) lateral_sine: [V; HARMONICS],   // [m] sine lateral warp amplitudes
+    pub(super) axial_cosine: [V; HARMONICS],   // [-] cosine width-scaled longitudinal warp amplitudes
+    pub(super) axial_sine: [V; HARMONICS],     // [-] sine width-scaled longitudinal warp amplitudes
 }
 
 impl<V: Scalar> WidthWarp<V> {
@@ -243,7 +249,7 @@ pub(super) struct RotationGradient<V> {
 #[derive(Debug, Clone, Copy)]
 pub struct FourierBending<V> {
     pub(super) parabolic_curvature: V, // [1/m] lower-order belt lateral curvature
-    pub(super) inverse_radius: V, // [1/m] reciprocal rolling radius
+    pub(super) inverse_radius: V,      // [1/m] reciprocal rolling radius
     pub(super) amplitudes: [V; HARMONICS], // [m] lateral force cosine displacement amplitudes
     pub(super) yaw: [V; MOMENT_HARMONICS], // [m] yaw-induced sine displacement amplitudes
     pub(super) rotation_gradient: Option<RotationGradient<V>>,
@@ -397,11 +403,11 @@ impl<V: Scalar> FourierBending<V> {
 }
 
 pub struct RingCompliance<V> {
-    pub(super) centre: V, // [m/N] lateral point-force compliance
-    pub(super) rotation: V, // [rad/(N m)] work-conjugate yaw compliance
+    pub(super) centre: V,                // [m/N] lateral point-force compliance
+    pub(super) rotation: V,              // [rad/(N m)] work-conjugate yaw compliance
     moment_modes: [V; MOMENT_HARMONICS], // [1/N] lateral displacement per unit point couple
-    inverse_radius: V, // [1/m] reciprocal rolling radius
-    modes: [V; HARMONICS], // [m/N] lateral displacement per unit force
+    inverse_radius: V,                   // [1/m] reciprocal rolling radius
+    modes: [V; HARMONICS],               // [m/N] lateral displacement per unit force
     shell: Option<ShellMotion<V>>,
     rotation_follows_slope: bool,
 }
@@ -427,7 +433,13 @@ impl<V: Scalar> RingCompliance<V> {
     /// The prescribed foundation is the total lateral support per unit
     /// circumferential length, in N/m².
     pub(super) fn flexural_ring(radius: V, foundation: f64, tension: V, rigidity: f64) -> Self {
-        Self::from_foundation(radius, V::from_f64(foundation), tension, rigidity, true)
+        Self::from_foundation(
+            radius,
+            V::from_f64(foundation),
+            tension,
+            rigidity,
+            true,
+        )
     }
 
     /// Point-force modal compliance on a periodic tensioned flexural ring.
@@ -444,9 +456,9 @@ impl<V: Scalar> RingCompliance<V> {
     /// radius preserve the existing regularization.
     /// See docs/nakajima_ring.md and the modal point-load tests below.
     fn from_foundation(
-        radius: V, // [m] physical radius
+        radius: V,     // [m] physical radius
         foundation: V, // [N/m²] distributed lateral foundation stiffness
-        tension: V, // [N] circumferential tensile resultant
+        tension: V,    // [N] circumferential tensile resultant
         rigidity: f64, // [N m²] belt bending rigidity
         rotation_follows_slope: bool,
     ) -> Self {
@@ -457,7 +469,8 @@ impl<V: Scalar> RingCompliance<V> {
         let mut centre = inverse_length / foundation; // [m/N] lateral point-force compliance
         let mut rotation = V::ZERO; // [rad/(N m)] accumulated point-couple compliance
         let mut modes = [V::ZERO; HARMONICS]; // [m/N] point-force compliance by harmonic
-        let moment_modes = std::array::from_fn(|i| { // [1/N] point-moment lateral displacement compliance by harmonic
+        let moment_modes = std::array::from_fn(|i| {
+            // [1/N] point-moment lateral displacement compliance by harmonic
             let k = c((i + 1) as f64) * inverse_radius; // [1/m] circumferential harmonic wavenumber
             let k2 = k * k; // [1/m²] squared modal wavenumber
             let compliance = // [m/N] one harmonic lateral force compliance
@@ -489,14 +502,21 @@ impl<V: Scalar> RingCompliance<V> {
             .live
             .as_ref()
             .map(|live| live.coordinates(pressure, omega));
-        let compliance = |reference: f64, slopes: [f64; 2], coords: [V; 2]| {
-            c(reference) * increment(coords, slopes).exp()
-        };
+        let compliance =
+            |reference: f64, slopes: [f64; 2], coords: [V; 2]| c(reference) * increment(coords, slopes).exp();
         let mut centre = c(model.reference.uniform_translation); // [m/N] lateral point-force compliance
         let mut rotation = c(model.reference.uniform_rotation); // [rad/(N m)] accumulated yaw compliance
         if let (Some(live), Some(coords)) = (&model.live, coords) {
-            centre = compliance(model.reference.uniform_translation, live.uniform[0], coords);
-            rotation = compliance(model.reference.uniform_rotation, live.uniform[1], coords);
+            centre = compliance(
+                model.reference.uniform_translation,
+                live.uniform[0],
+                coords,
+            );
+            rotation = compliance(
+                model.reference.uniform_rotation,
+                live.uniform[1],
+                coords,
+            );
         }
         let uniform_rotation = rotation; // [rad/(N m)] uniform rotational compliance
         let mut width = model.width.as_ref().map(|projection| {
@@ -734,7 +754,9 @@ mod tests {
         let radius = construction.solve(p).unwrap().radius;
         let omega_step = 200.0 / (3.6 * radius);
         let coefficients = |pressure, omega| {
-            let section = construction.solve_at_spin(pressure, omega).unwrap();
+            let section = construction
+                .solve_at_spin(pressure, omega)
+                .unwrap();
             let meridian = construction
                 .contact_meridian_at_spin(&section, omega)
                 .unwrap();
@@ -771,19 +793,24 @@ mod tests {
             let coords = live.coordinates(pressure, omega);
             let metric = |coefficients: &ShearCoefficients| {
                 coefficients.uniform_rotation
-                    + coefficients.conditional.iter().map(|v| v[1]).sum::<f64>()
+                    + coefficients
+                        .conditional
+                        .iter()
+                        .map(|v| v[1])
+                        .sum::<f64>()
             };
             let target = metric(&sample);
             let old = metric(&reference);
             let updated = reference.uniform_rotation * increment(coords, live.uniform[1]).exp()
                 + (0..MOMENT_HARMONICS)
-                    .map(|n| {
-                        reference.conditional[n][1] * increment(coords, live.modes[n][2]).exp()
-                    })
+                    .map(|n| reference.conditional[n][1] * increment(coords, live.modes[n][2]).exp())
                     .sum::<f64>();
             let frozen_error = (old / target - 1.0).abs();
             let live_error = (updated / target - 1.0).abs();
-            println!("fresh shell at {:.1} psi, 160 km/h: frozen={frozen_error:.6}, live={live_error:.6}", pressure / 6894.757293168);
+            println!(
+                "fresh shell at {:.1} psi, 160 km/h: frozen={frozen_error:.6}, live={live_error:.6}",
+                pressure / 6894.757293168
+            );
             assert!(live_error < 0.01 && live_error < frozen_error);
         }
     }

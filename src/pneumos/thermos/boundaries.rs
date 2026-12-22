@@ -26,10 +26,10 @@ impl Boundaries {
     /// areas. Positive powers enter the tyre [W].
     pub(super) fn tread_flows<V: Scalar>(
         &self,
-        surface: V, // [K] surface temperature
+        surface: V,      // [K] surface temperature
         contact_area: V, // [m²] total footprint area
-        ambient: V, // [K] ambient air temperature
-        road: V, // [K] road surface temperature
+        ambient: V,      // [K] ambient air temperature
+        road: V,         // [K] road surface temperature
     ) -> (V, V) {
         let full_area = V::from_f64(self.column_area);
         let contact = contact_area.clamp(V::ZERO, full_area);

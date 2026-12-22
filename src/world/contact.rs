@@ -45,7 +45,9 @@ impl<V: Scalar> ContactFrame<V> {
         let forward = cross(axle, normal);
         // A nearly vertical axle is outside the tyre model's normal
         // operating range, but do not divide by zero at that singularity.
-        let length = dot(forward, forward).max(V::from_f64(1e-20)).sqrt();
+        let length = dot(forward, forward)
+            .max(V::from_f64(1e-20))
+            .sqrt();
         let longitudinal = forward.map(|v| v / length);
         let lateral = cross(normal, longitudinal);
         Self {
@@ -67,7 +69,12 @@ impl<V: Scalar> ContactFrame<V> {
     /// Reconstruct the 3D reaction [N] from contact-frame Fx, Fy, Fz.
     /// Rotation preserves force magnitude and the normal/tangential split.
     pub fn reaction(&self, force: [V; 3]) -> [V; 3] {
-        resolve_reaction(self.longitudinal, self.lateral, self.normal, force)
+        resolve_reaction(
+            self.longitudinal,
+            self.lateral,
+            self.normal,
+            force,
+        )
     }
 }
 

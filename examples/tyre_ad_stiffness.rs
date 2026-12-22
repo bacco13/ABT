@@ -4,9 +4,9 @@
 //! The carcass equilibrium (and free-rolling kappa for Hfy) are differentiated
 //! implicitly; the nonlinear solver itself is not differentiated.
 use fabrica::{Bus, ConfigurationParser, ModelType, Passive, Tangent};
-use prodeodiff::Scalar;
 use pneumos::bus::{Corner, VehicleBus};
 use pneumos::tyre::{NaturalShape, StructureModel, Tyre, TyreEquilibriumSolver};
+use prodeodiff::Scalar;
 
 type Fast = Passive<f64>;
 type Diff = Tangent<f64, 8>;
@@ -15,8 +15,7 @@ const SPEED: f64 = 100.0 / 3.6; // [m/s]
 const DEG: f64 = std::f64::consts::PI / 180.0; // [rad/deg]
 const PRESSURES_PSI: [f64; 3] = [20.0, 25.0, 30.0];
 const LOADS_N: [f64; 12] = [
-    1000.0, 2000.0, 3000.0, 4000.0, 5000.0, 6000.0,
-    7000.0, 8000.0, 9000.0, 10000.0, 11000.0, 12000.0,
+    1000.0, 2000.0, 3000.0, 4000.0, 5000.0, 6000.0, 7000.0, 8000.0, 9000.0, 10000.0, 11000.0, 12000.0,
 ];
 
 #[derive(Clone, Copy)]
@@ -63,8 +62,12 @@ fn carcass_point(
     state: [f64; 3],
 ) -> Result<Point, String> {
     set_inputs(
-        tyre, bus, load,
-        Fast::c(alpha_deg), Fast::c(gamma_deg), Fast::c(kappa_pct),
+        tyre,
+        bus,
+        load,
+        Fast::c(alpha_deg),
+        Fast::c(gamma_deg),
+        Fast::c(kappa_pct),
         state.map(Fast::c),
     );
     TyreEquilibriumSolver {
@@ -93,13 +96,25 @@ fn force_neutral_point(
 ) -> Result<Point, String> {
     const FORCE_TOL: f64 = 0.05; // [N]
     let mut lower = carcass_point(
-        tyre, bus, load, 0.0, gamma_deg, initial_kappa_pct, initial_state,
+        tyre,
+        bus,
+        load,
+        0.0,
+        gamma_deg,
+        initial_kappa_pct,
+        initial_state,
     )?;
     if lower.fx.abs() <= FORCE_TOL {
         return Ok(lower);
     }
     let mut upper = carcass_point(
-        tyre, bus, load, 0.0, gamma_deg, initial_kappa_pct + 0.02, lower.state,
+        tyre,
+        bus,
+        load,
+        0.0,
+        gamma_deg,
+        initial_kappa_pct + 0.02,
+        lower.state,
     )?;
     for _ in 0..30 {
         if upper.fx.abs() <= FORCE_TOL {
@@ -114,7 +129,13 @@ fn force_neutral_point(
         };
         lower = upper;
         upper = carcass_point(
-            tyre, bus, load, 0.0, gamma_deg, upper.kappa_pct + step, upper.state,
+            tyre,
+            bus,
+            load,
+            0.0,
+            gamma_deg,
+            upper.kappa_pct + step,
+            upper.state,
         )?;
     }
     Err(format!(
@@ -122,10 +143,7 @@ fn force_neutral_point(
     ))
 }
 
-fn linear_solve<const N: usize>(
-    mut a: [[f64; N]; N],
-    mut b: [f64; N],
-) -> Option<[f64; N]> {
+fn linear_solve<const N: usize>(mut a: [[f64; N]; N], mut b: [f64; N]) -> Option<[f64; N]> {
     for c in 0..N {
         let p = (c..N).max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs()))?;
         if !a[p][c].is_finite() || a[p][c].abs() < 1e-14 {
@@ -148,9 +166,7 @@ fn linear_solve<const N: usize>(
     x.iter().all(|v| v.is_finite()).then_some(x)
 }
 
-fn carcass_residual<M: ModelType>(
-    d: &pneumos::bus::TyreData<M>,
-) -> [M::Value; 3] {
+fn carcass_residual<M: ModelType>(d: &pneumos::bus::TyreData<M>) -> [M::Value; 3] {
     [
         d.dx - d.f_x_brush / d.k_longitudinal,
         d.dy - d.f_y_brush / d.k_lateral_effective,
@@ -170,14 +186,21 @@ fn automatic_cfy(
     for (i, value) in z.iter_mut().enumerate() {
         Diff::seed(value, i + 1);
     }
-    set_inputs(tyre, bus, load, alpha, Diff::c(0.0), Diff::c(0.0), z);
+    set_inputs(
+        tyre,
+        bus,
+        load,
+        alpha,
+        Diff::c(0.0),
+        Diff::c(0.0),
+        z,
+    );
     tyre.forces(bus);
     tyre.dynamics(bus);
     let d = bus.data().tyres.at(tyre.corner());
     let residual = carcass_residual(d);
-    let j: [[f64; 3]; 3] = std::array::from_fn(|i| {
-        std::array::from_fn(|k| Diff::derivative(residual[i], k + 1))
-    });
+    let j: [[f64; 3]; 3] =
+        std::array::from_fn(|i| std::array::from_fn(|k| Diff::derivative(residual[i], k + 1)));
     let rhs: [f64; 3] = std::array::from_fn(|i| -Diff::derivative(residual[i], 0));
     let dz = linear_solve(j, rhs)?;
     let dfy = Diff::derivative(d.f_y, 0)
@@ -208,9 +231,8 @@ fn automatic_hfy(
     let d = bus.data().tyres.at(tyre.corner());
     let r3 = carcass_residual(d);
     let residual = [r3[0], r3[1], r3[2], d.f_x];
-    let j: [[f64; 4]; 4] = std::array::from_fn(|i| {
-        std::array::from_fn(|k| Diff::derivative(residual[i], k + 1))
-    });
+    let j: [[f64; 4]; 4] =
+        std::array::from_fn(|i| std::array::from_fn(|k| Diff::derivative(residual[i], k + 1)));
     let rhs: [f64; 4] = std::array::from_fn(|i| -Diff::derivative(residual[i], 0));
     let dz = linear_solve(j, rhs)?;
     let dfy = Diff::derivative(d.f_y, 0)
@@ -220,13 +242,12 @@ fn automatic_hfy(
     dfy.is_finite().then_some(dfy)
 }
 
-fn configure(
-    setup: &mut ConfigurationParser,
-    corner: Corner,
-    pressure_psi: f64,
-) {
+fn configure(setup: &mut ConfigurationParser, corner: Corner, pressure_psi: f64) {
     let root = format!("tyres.{}", corner.name());
-    setup.set(&format!("{root}.inflation_pressure"), pressure_psi * 6894.757293168);
+    setup.set(
+        &format!("{root}.inflation_pressure"),
+        pressure_psi * 6894.757293168,
+    );
     setup.set(&format!("{root}.eps_gamma_x"), 1.0);
     setup.set(&format!("{root}.eps_gamma_y"), 1.0);
     setup.set(&format!("{root}.shell_flattening_x"), 1.0);
@@ -254,32 +275,60 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )?;
                 let cfy_ad = -automatic_cfy(&mut tyre, &mut diff, load, zero.state)
                     .ok_or("singular Cfy implicit Jacobian")?;
-                let cfy_fd = |half_step: f64, tyre: &mut Tyre<NaturalShape>, fast: &mut Bus<VehicleBus<Fast>>| {
-                    let p = carcass_point(tyre, fast, load, half_step, 0.0, 0.0, zero.state)?;
-                    let m = carcass_point(tyre, fast, load, -half_step, 0.0, 0.0, zero.state)?;
-                    Ok::<f64, String>(-(p.fy - m.fy) / (2.0 * half_step))
-                };
+                let cfy_fd =
+                    |half_step: f64, tyre: &mut Tyre<NaturalShape>, fast: &mut Bus<VehicleBus<Fast>>| {
+                        let p = carcass_point(tyre, fast, load, half_step, 0.0, 0.0, zero.state)?;
+                        let m = carcass_point(tyre, fast, load, -half_step, 0.0, 0.0, zero.state)?;
+                        Ok::<f64, String>(-(p.fy - m.fy) / (2.0 * half_step))
+                    };
                 let cfy_fd_05 = cfy_fd(0.5, &mut tyre, &mut fast)?;
                 let cfy_fd_01 = cfy_fd(0.1, &mut tyre, &mut fast)?;
 
-                let roll = force_neutral_point(
-                    &mut tyre, &mut fast, load, 0.0, 0.0, zero.state,
-                )?;
+                let roll = force_neutral_point(&mut tyre, &mut fast, load, 0.0, 0.0, zero.state)?;
                 let hfy_ad = automatic_hfy(
-                    &mut tyre, &mut diff, load, roll.state, roll.kappa_pct,
+                    &mut tyre,
+                    &mut diff,
+                    load,
+                    roll.state,
+                    roll.kappa_pct,
                 )
                 .ok_or("singular Hfy implicit Jacobian")?;
-                let hfy_fd = |half_step: f64, tyre: &mut Tyre<NaturalShape>, fast: &mut Bus<VehicleBus<Fast>>| {
-                    let p = force_neutral_point(tyre, fast, load, half_step, roll.kappa_pct, roll.state)?;
-                    let m = force_neutral_point(tyre, fast, load, -half_step, roll.kappa_pct, roll.state)?;
-                    Ok::<f64, String>((p.fy - m.fy) / (2.0 * half_step))
-                };
+                let hfy_fd =
+                    |half_step: f64, tyre: &mut Tyre<NaturalShape>, fast: &mut Bus<VehicleBus<Fast>>| {
+                        let p = force_neutral_point(
+                            tyre,
+                            fast,
+                            load,
+                            half_step,
+                            roll.kappa_pct,
+                            roll.state,
+                        )?;
+                        let m = force_neutral_point(
+                            tyre,
+                            fast,
+                            load,
+                            -half_step,
+                            roll.kappa_pct,
+                            roll.state,
+                        )?;
+                        Ok::<f64, String>((p.fy - m.fy) / (2.0 * half_step))
+                    };
                 let hfy_fd_05 = hfy_fd(0.5, &mut tyre, &mut fast)?;
                 let hfy_fd_01 = hfy_fd(0.1, &mut tyre, &mut fast)?;
                 println!(
                     "{},{:.0},{:.0},{:.9},{:.9},{:.9},{:.9},{:.9},{:.9},{:.9},{:.9},{:.9},ok",
-                    corner.name(), pressure, load, cfy_ad, cfy_fd_05, cfy_fd_01,
-                    hfy_ad, hfy_fd_05, hfy_fd_01, roll.kappa_pct, roll.fx, roll.torque
+                    corner.name(),
+                    pressure,
+                    load,
+                    cfy_ad,
+                    cfy_fd_05,
+                    cfy_fd_01,
+                    hfy_ad,
+                    hfy_fd_05,
+                    hfy_fd_01,
+                    roll.kappa_pct,
+                    roll.fx,
+                    roll.torque
                 );
             }
         }

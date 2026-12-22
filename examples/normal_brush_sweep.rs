@@ -29,7 +29,10 @@ fn main() {
                         .solve(&mut tyre, &mut bus)
                         .is_ok();
                     let d = &bus.data().tyres.fl;
-                    println!("{speed},{load},{slip},{alpha},{converged},{:.15},{:.15},{:.15},{:.15},{:.15}", d.f_x, d.f_y, d.m_z, d.f_x_brush, d.f_y_brush);
+                    println!(
+                        "{speed},{load},{slip},{alpha},{converged},{:.15},{:.15},{:.15},{:.15},{:.15}",
+                        d.f_x, d.f_y, d.m_z, d.f_x_brush, d.f_y_brush
+                    );
                 }
             }
         }

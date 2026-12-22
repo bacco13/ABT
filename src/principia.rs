@@ -28,11 +28,7 @@ impl Principia {
     }
 
     /// Read this corner's parameters, and find where each Pacejka curve peaks.
-    pub fn parametrise<M: ModelType>(
-        &mut self,
-        bus: &mut Bus<VehicleBus<M>>,
-        setup: &ConfigurationParser,
-    ) {
+    pub fn parametrise<M: ModelType>(&mut self, bus: &mut Bus<VehicleBus<M>>, setup: &ConfigurationParser) {
         let name = self.corner.name();
         let at = |key: &str, default: f64| setup.get(&format!("tyres.{name}.{key}"), default);
 
@@ -170,8 +166,7 @@ impl Principia {
         let term_y = -(d.b_y * d.normalized_alpha
             - d.e_y * (d.b_y * d.normalized_alpha - (d.b_y * d.normalized_alpha).atan()));
         let cos_y = (d.c_y * term_y.atan()).cos();
-        let cornering_stiffness =
-            d.muy * d.f_z * d.c_y * d.b_y * cos_y / (M::c(1.0) + term_y * term_y); // [N/rad] Lateral stiffness estimate per radian
+        let cornering_stiffness = d.muy * d.f_z * d.c_y * d.b_y * cos_y / (M::c(1.0) + term_y * term_y); // [N/rad] Lateral stiffness estimate per radian
 
         d.local_cornering_stiffness = cornering_stiffness;
         d.local_slip_stiffness = slip_stiffness;
@@ -217,8 +212,7 @@ impl Principia {
         let [w_pitch, w_roll, r, w_pitch_dot, w_roll_dot, w_dot] = chassis;
 
         let d = bus.data_mut().tyres.at_mut(self.corner);
-        let corner_acceleration = -(w_pitch * (d.z * w_pitch - d.y * r))
-            + w_roll * (d.x * r - d.z * w_roll)
+        let corner_acceleration = -(w_pitch * (d.z * w_pitch - d.y * r)) + w_roll * (d.x * r - d.z * w_roll)
             - d.x * w_pitch_dot
             + d.y * w_roll_dot
             + w_dot;

@@ -56,7 +56,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let no_roll = args.iter().any(|arg| arg == "--no-roll");
     let mesh_study = MeshStudy::from_args(&args)?;
     let loads: &[f64] = if mesh_study.is_some() {
-        &[1000., 2000., 3000., 4000., 5000., 6000., 7000., 7500., 8000., 8500., 9000., 9500., 10000.]
+        &[
+            1000., 2000., 3000., 4000., 5000., 6000., 7000., 7500., 8000., 8500., 9000., 9500., 10000.,
+        ]
     } else {
         &[2000., 5000., 8000.]
     };
@@ -80,10 +82,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             let mut setup = ConfigurationParser::from_json(include_str!("../setup_01.json"))?;
             let prefix = format!("tyres.{}", corner.name());
-            if no_roll { setup.set(&format!("{prefix}.use_shell_contact_roll"), 0.0); }
+            if no_roll {
+                setup.set(&format!("{prefix}.use_shell_contact_roll"), 0.0);
+            }
             setup.set(&format!("{prefix}.inflation_pressure"), PRESSURE);
-            setup.set(&format!("{prefix}.shell_flattening_x"), if x { 1.0 } else { 0.0 });
-            setup.set(&format!("{prefix}.shell_flattening_y"), if y { 1.0 } else { 0.0 });
+            setup.set(
+                &format!("{prefix}.shell_flattening_x"),
+                if x { 1.0 } else { 0.0 },
+            );
+            setup.set(
+                &format!("{prefix}.shell_flattening_y"),
+                if y { 1.0 } else { 0.0 },
+            );
             if let Some(study) = &mesh_study {
                 study.configure(&mut setup, &prefix);
             }
@@ -94,7 +104,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut tyre = Tyre::<NaturalShape>::at_corner(corner);
             let mut bus = Bus::new::<Fast>(VehicleBus::default());
             tyre.parametrise(&mut bus, &setup);
-            let solver = TyreEquilibriumSolver { carcass_tolerance: 3.0e-6, ..Default::default() };
+            let solver = TyreEquilibriumSolver {
+                carcass_tolerance: 3.0e-6,
+                ..Default::default()
+            };
             for &load in loads {
                 'condition: for &gamma in angles {
                     {
@@ -153,10 +166,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                         let force = bus.data().tyres.at(corner).f_x_brush;
-                        if force.abs() < 0.05 { break; }
+                        if force.abs() < 0.05 {
+                            break;
+                        }
                         let next = match old {
-                            Some((s, f)) if (force - f).abs() > 1e-8 =>
-                                slip - force * (slip - s) / (force - f),
+                            Some((s, f)) if (force - f).abs() > 1e-8 => {
+                                slip - force * (slip - s) / (force - f)
+                            }
                             _ => slip - force / 200_000.0,
                         };
                         old = Some((slip, force));
@@ -165,13 +181,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let panels = tyre.contact_stresses(&mut bus);
                     let d = bus.data().tyres.at(corner);
                     let fx = d.f_x_brush;
-                    if fx.abs() >= 0.1 { eprintln!("free rolling not converged: {name} {axle} {load} {gamma} {fx}"); continue 'condition; }
-                    eprintln!("{axle} {name} Fz={load} gamma={gamma} Fx={fx:.3} Fy={:.1} slip={:.5}", d.f_y_brush, d.r_slip);
+                    if fx.abs() >= 0.1 {
+                        eprintln!("free rolling not converged: {name} {axle} {load} {gamma} {fx}");
+                        continue 'condition;
+                    }
+                    eprintln!(
+                        "{axle} {name} Fz={load} gamma={gamma} Fx={fx:.3} Fy={:.1} slip={:.5}",
+                        d.f_y_brush, d.r_slip
+                    );
                     for p in panels {
-                        println!("{axle},{name},{load},{gamma},{},{fx},{},{},{},{},{},{},{},{},{},{},{},{}",
-                            d.r_slip, d.f_y_brush, d.m_z_brush, d.m_camber_spin,
-                            p.x, p.y, p.length, p.width, p.pressure, p.shear_x, p.shear_y,
-                            p.flattening_x, p.flattening_y);
+                        println!(
+                            "{axle},{name},{load},{gamma},{},{fx},{},{},{},{},{},{},{},{},{},{},{},{}",
+                            d.r_slip,
+                            d.f_y_brush,
+                            d.m_z_brush,
+                            d.m_camber_spin,
+                            p.x,
+                            p.y,
+                            p.length,
+                            p.width,
+                            p.pressure,
+                            p.shear_x,
+                            p.shear_y,
+                            p.flattening_x,
+                            p.flattening_y
+                        );
                     }
                 }
             }

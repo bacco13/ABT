@@ -38,11 +38,7 @@ impl Lentus {
     }
 
     /// Read this corner's parameters, and find where each Pacejka curve peaks.
-    pub fn parametrise<M: ModelType>(
-        &mut self,
-        bus: &mut Bus<VehicleBus<M>>,
-        setup: &ConfigurationParser,
-    ) {
+    pub fn parametrise<M: ModelType>(&mut self, bus: &mut Bus<VehicleBus<M>>, setup: &ConfigurationParser) {
         let name = self.corner.name();
         let at = |key: &str, default: f64| setup.get(&format!("tyres.{name}.{key}"), default);
 
@@ -164,9 +160,8 @@ impl Lentus {
         let deflection = (d.r - d.r_loaded).max(M::c(0.0)); // [m] radial compression
         let arm = (M::c(2.0) * d.r * deflection).sqrt() / M::c(3.0); // [m] geometric moment scale
         let slip = d.normalized_total_slip; // [-] combined slip relative to peak
-        d.m_z =
-            -d.f_y * M::c(self.aligning_moment_scale) * arm * (M::c(1.0) - slip) * (-slip).exp(); // [N m] direct empirical aligning moment
-                                                                                                  // Rolling resistance, fading out as the wheel stops.
+        d.m_z = -d.f_y * M::c(self.aligning_moment_scale) * arm * (M::c(1.0) - slip) * (-slip).exp(); // [N m] direct empirical aligning moment
+                                                                                                      // Rolling resistance, fading out as the wheel stops.
         d.m_camber_spin = M::c(0.0);
         d.m_rolling = d.f_z * d.d_rolling_resistance * (d.omega / M::c(TURNING)).tanh();
     }
@@ -183,8 +178,7 @@ impl Lentus {
         let term_y = -(d.b_y * d.normalized_alpha
             - d.e_y * (d.b_y * d.normalized_alpha - (d.b_y * d.normalized_alpha).atan()));
         let cos_y = (d.c_y * term_y.atan()).cos();
-        let cornering_stiffness =
-            d.muy * d.f_z * d.c_y * d.b_y * cos_y / (M::c(1.0) + term_y * term_y);
+        let cornering_stiffness = d.muy * d.f_z * d.c_y * d.b_y * cos_y / (M::c(1.0) + term_y * term_y);
 
         d.local_cornering_stiffness = cornering_stiffness;
         d.local_slip_stiffness = slip_stiffness;
@@ -229,8 +223,7 @@ impl Lentus {
         let [w_pitch, w_roll, r, w_pitch_dot, w_roll_dot, w_dot] = chassis;
 
         let d = bus.data_mut().tyres.at_mut(self.corner);
-        let corner_acceleration = -(w_pitch * (d.z * w_pitch - d.y * r))
-            + w_roll * (d.x * r - d.z * w_roll)
+        let corner_acceleration = -(w_pitch * (d.z * w_pitch - d.y * r)) + w_roll * (d.x * r - d.z * w_roll)
             - d.x * w_pitch_dot
             + d.y * w_roll_dot
             + w_dot;

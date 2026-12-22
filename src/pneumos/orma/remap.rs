@@ -11,7 +11,7 @@ const PRESSURE_INTERVALS: usize = PRESSURE_NODES - 1; // [-] reconstruction inte
 
 #[derive(Debug)]
 pub(crate) struct PressureProfile<V> {
-    half_length: V, // [m] contact half-chord
+    half_length: V,                // [m] contact half-chord
     pressure: [V; PRESSURE_NODES], // [Pa] pressure at the reconstructed nodes
     integral: [V; PRESSURE_NODES], // [Pa m] longitudinal integral of pressure from patch centre
 }
@@ -23,8 +23,8 @@ impl<V: Scalar> PressureProfile<V> {
         let half_length = length * c(0.5); // [m] contact half-chord
         let step = half_length / c(PRESSURE_INTERVALS as f64); // [m] spacing of positive-side pressure nodes
         let pressure = mass.map(|f| f / (length * width / c(PRESSURE_INTERVALS as f64))); // [Pa] pressure at the reconstructed nodes
-        // The centre basis has half the integral of an interior basis on
-        // the positive side of the footprint. The end basis is unused.
+                                                                                          // The centre basis has half the integral of an interior basis on
+                                                                                          // the positive side of the footprint. The end basis is unused.
         let mut pressure = pressure; // [Pa] pressure at the reconstructed nodes
         pressure[0] = pressure[0] * c(2.0);
         let mut integral = [V::ZERO; PRESSURE_NODES]; // [Pa m] longitudinal integral of pressure from patch centre
@@ -59,8 +59,7 @@ impl<V: Scalar> PressureProfile<V> {
         let (j, t) = self.coordinate(x);
         let [p, q] = [self.pressure[j], self.pressure[j + 1]];
         let step = self.half_length / c(PRESSURE_INTERVALS as f64); // [m] spacing of positive-side pressure nodes
-        let positive =
-            self.integral[j] + step * (p * t + (q - p) * t * t * t * (V::ONE - c(0.5) * t));
+        let positive = self.integral[j] + step * (p * t + (q - p) * t * t * t * (V::ONE - c(0.5) * t));
         if x < V::ZERO {
             -positive
         } else {
@@ -116,7 +115,12 @@ fn contact_moments<V: Scalar>(a: V, b: V, band: V) -> (V, V) {
         let (bottom, top) = (end(-band), end(band));
         let half = c(0.5);
         if b > a {
-            (bottom, top, V::ONE - top, half * (V::ONE - top * top))
+            (
+                bottom,
+                top,
+                V::ONE - top,
+                half * (V::ONE - top * top),
+            )
         } else {
             (top, bottom, top, half * top * top)
         }
@@ -167,8 +171,7 @@ fn add_longitudinal_load<V: Scalar>(
     let centre = smooth_upper(position, V::ONE, width) / spacing;
     // Reflect the pressure at midspan. At the free edge, normalise over
     // the part of the pressure basis inside the reconstructed footprint.
-    let cumulative =
-        |x| quadratic_cdf(x / spacing - centre) + quadratic_cdf(x / spacing + centre) - V::ONE;
+    let cumulative = |x| quadratic_cdf(x / spacing - centre) + quadratic_cdf(x / spacing + centre) - V::ONE;
     let scale = load / cumulative(V::ONE);
     let mut previous = V::ZERO;
     for (j, node) in mass[..PRESSURE_INTERVALS].iter_mut().enumerate() {
@@ -238,8 +241,8 @@ pub(super) fn moving_rows<V: Scalar, const N: usize>(
                 let (fraction, _) = contact_moments(gaps[j - 1], gaps[j], band);
                 half_length = half_length + fraction * c(x[j] - x[j - 1]);
             }
-            let next = gaps[N - 1]
-                + (gaps[N - 1] - gaps[N - 2]) * c((x_edge - x[N - 1]) / (x[N - 1] - x[N - 2]));
+            let next =
+                gaps[N - 1] + (gaps[N - 1] - gaps[N - 2]) * c((x_edge - x[N - 1]) / (x[N - 1] - x[N - 2]));
             let (fraction, _) = contact_moments(gaps[N - 1], next, band);
             half_length = half_length + fraction * c(x_edge - x[N - 1]);
             let mut mass = [V::ZERO; PRESSURE_NODES]; // [N] normal force assigned to pressure basis nodes
@@ -275,7 +278,9 @@ pub(super) fn moving_rows<V: Scalar, const N: usize>(
     if lateral_width <= V::ZERO {
         return (passage, V::ZERO, V::ZERO);
     }
-    let footprint_area = shell_rows.iter().fold(V::ZERO, |sum, row| sum + row.area); // [m²] total footprint area
+    let footprint_area = shell_rows
+        .iter()
+        .fold(V::ZERO, |sum, row| sum + row.area); // [m²] total footprint area
     let ratio = footprint_area / area_limit;
     // A C1 cap enforces the minimum mean pressure through lift-off. It
     // scales the contour chords while preserving every transferred load.
@@ -308,7 +313,10 @@ pub(super) fn moving_rows<V: Scalar, const N: usize>(
             || (left + c((row + 1) as f64) * row_step, row_step),
             |mesh| {
                 let [lo, hi] = mesh.bounds(row);
-                (left + lateral_width * c(hi), lateral_width * c(hi - lo))
+                (
+                    left + lateral_width * c(hi),
+                    lateral_width * c(hi - lo),
+                )
             },
         );
         let width = step * dy / cos;
@@ -331,7 +339,10 @@ pub(super) fn moving_rows<V: Scalar, const N: usize>(
             }
         }
         let length = area * area_scale / width;
-        let normal_force = mass.iter().copied().fold(V::ZERO, |sum, f| sum + f); // [N] integrated rib load
+        let normal_force = mass
+            .iter()
+            .copied()
+            .fold(V::ZERO, |sum, f| sum + f); // [N] integrated rib load
         let center = (edge - c(0.5) * (step + c((closure.len() - 1) as f64))) * dy;
         max_length = max_length.max(length);
         passage.ribs.push(ContactRib {

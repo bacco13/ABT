@@ -42,7 +42,11 @@ fn fitted_shell_tracks_contact_and_differentiates_in_height_pressure_and_spin() 
                 d.omega = omega;
                 direct.vertical_force(&mut direct_bus);
                 let f_direct = direct_bus.data().tyres.fl.f_z;
-                let f_fit = evaluate(&mut fitted, &mut fit_bus, [height, pressure, omega]);
+                let f_fit = evaluate(
+                    &mut fitted,
+                    &mut fit_bus,
+                    [height, pressure, omega],
+                );
                 assert!(
                     (Ad::value(f_fit) - f_direct).abs() < 100.0,
                     "fit vs contact at {height} m, {pressure} Pa and {omega} rad/s"
@@ -69,7 +73,11 @@ fn fitted_shell_tracks_contact_and_differentiates_in_height_pressure_and_spin() 
         assert!((Ad::derivative(f, i) - fd).abs() < 1.0e-5 * fd.abs().max(1.0));
     }
     assert_eq!(
-        Ad::value(evaluate(&mut fitted, &mut fit_bus, [0.5, x[1], x[2]])),
+        Ad::value(evaluate(
+            &mut fitted,
+            &mut fit_bus,
+            [0.5, x[1], x[2]]
+        )),
         0.0
     );
 }
@@ -99,7 +107,10 @@ fn corrected_shell_fit_tracks_the_finite_reference_and_keeps_autodiff() {
     let p = 25.0 * PSI;
     for (height, fz) in [(0.33436, 4000.0), (0.32760, 6000.0), (0.32171, 8000.0)] {
         let result = Ad::value(evaluate([height, p, 0.0, 0.0], 0.0));
-        assert!((result - fz).abs() < 160.0, "at {height} m: {result} N");
+        assert!(
+            (result - fz).abs() < 160.0,
+            "at {height} m: {result} N"
+        );
     }
     let ia = 3.0_f64.to_radians();
     let upright = [0.328, 23.0 * PSI, 125.0, 0.0];
@@ -112,14 +123,25 @@ fn corrected_shell_fit_tracks_the_finite_reference_and_keeps_autodiff() {
     assert_eq!(Ad::value(f), Ad::value(evaluate(opposite, 0.0)));
     let between_contact_heights = 0.5 * unloaded_radius * (1.0 + ia.cos());
     assert_eq!(
-        Ad::value(evaluate([between_contact_heights, p, 0.0, ia], 0.0)),
+        Ad::value(evaluate(
+            [between_contact_heights, p, 0.0, ia],
+            0.0
+        )),
         0.0
     );
-    assert!(Ad::value(evaluate([between_contact_heights, p, 0.0, 0.0], 0.0)) > 0.0);
+    assert!(
+        Ad::value(evaluate(
+            [between_contact_heights, p, 0.0, 0.0],
+            0.0
+        )) > 0.0
+    );
     assert!(Ad::derivative(f, 0) < -245_000.0 && Ad::derivative(f, 0) > -360_000.0);
     assert!(Ad::derivative(f, 1) > 0.0 && Ad::derivative(f, 2) > 0.0);
     assert!(Ad::derivative(f, 3) < 0.0);
-    for (i, step) in [1.0e-6, 10.0, 0.2, 1.0e-5].into_iter().enumerate() {
+    for (i, step) in [1.0e-6, 10.0, 0.2, 1.0e-5]
+        .into_iter()
+        .enumerate()
+    {
         let mut plus = input;
         let mut minus = input;
         plus[i] += step;

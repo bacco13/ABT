@@ -5,14 +5,7 @@ use pneumos::tyre::{LowSpeedContact, Tyre};
 
 type F = Passive<f64>;
 
-fn evaluate(
-    u: f64,
-    rolling: f64,
-    v: f64,
-    dx: f64,
-    dy: f64,
-    load: f64,
-) -> (Tyre, Bus<VehicleBus<F>>) {
+fn evaluate(u: f64, rolling: f64, v: f64, dx: f64, dy: f64, load: f64) -> (Tyre, Bus<VehicleBus<F>>) {
     let setup = ConfigurationParser::from_json(include_str!("../setup_dil.json")).unwrap();
     let mut tyre = Tyre::new(Corner::FrontLeft);
     let mut bus = Bus::new::<F>(VehicleBus::<F>::default());
@@ -39,7 +32,10 @@ fn rest_preserves_sub_limit_force_and_slip_evolves_it() {
     let d = &bus.data().tyres.fl;
     assert!(d.f_x > 0.0 && d.f_y < 0.0);
     assert!(d.mux > 0.0 && d.muy > 0.0);
-    assert_eq!((d.mu_sliding, d.sliding_load_fraction), (0.0, 0.0));
+    assert_eq!(
+        (d.mu_sliding, d.sliding_load_fraction),
+        (0.0, 0.0)
+    );
     assert!(d.dx_dot.abs() < 1e-12 && d.dy_dot.abs() < 1e-12);
     for (u, rolling, expected) in [
         (1.0, 0.0, -1.0),
@@ -60,14 +56,18 @@ fn stationary_force_comes_from_stored_deformation_and_does_no_work() {
     let (_, unloaded_state) = evaluate(0.0, 0.0, 0.0, 0.0, 0.0, 4000.0);
     let virgin = &unloaded_state.data().tyres.fl;
     assert_eq!(
-        (virgin.f_x, virgin.f_y, virgin.dx_dot, virgin.dy_dot),
+        (
+            virgin.f_x,
+            virgin.f_y,
+            virgin.dx_dot,
+            virgin.dy_dot
+        ),
         (0.0, 0.0, 0.0, 0.0)
     );
 
     let (_, preloaded_state) = evaluate(0.0, 0.0, 0.0, 0.001, -0.001, 4000.0);
     let d = &preloaded_state.data().tyres.fl;
-    let stored_energy =
-        0.5 * (d.k_longitudinal * d.dx * d.dx + d.k_lateral_effective * d.dy * d.dy); // [J]
+    let stored_energy = 0.5 * (d.k_longitudinal * d.dx * d.dx + d.k_lateral_effective * d.dy * d.dy); // [J]
     let stored_power = d.k_longitudinal * d.dx * d.dx_dot + d.k_lateral_effective * d.dy * d.dy_dot; // [W]
     let road_power = d.f_x * (d.u - d.omega * d.r) + d.f_y * d.v; // [W] contact work in the unloaded-radius convention
     assert!(stored_energy > 0.0 && d.f_x > 0.0 && d.f_y < 0.0);
@@ -239,8 +239,8 @@ fn transition_and_forward_unloading_cannot_release_more_than_stored_power() {
                     let contact_power = d.f_x * d.sigma_x - d.f_y * d.v; // [W] power entering the tyre
                     if rolling.abs() <= 2.0 || contact_power < -1e-4 {
                         checked += 1;
-                        let stored_power = d.k_longitudinal * d.dx * d.dx_dot
-                            + d.k_lateral_effective * d.dy * d.dy_dot; // [W]
+                        let stored_power =
+                            d.k_longitudinal * d.dx * d.dx_dot + d.k_lateral_effective * d.dy * d.dy_dot; // [W]
                         assert!(
                             stored_power - contact_power <= 1e-5,
                             "rolling={rolling}, u={u}, v={v}, dx={dx}, dy={dy}, excess={}",
@@ -366,8 +366,18 @@ fn saturated_resultant_is_continuous_across_transition() {
         let (_, above) = evaluate(0.0, sign * (2.0 + 1e-6), 0.0, 0.1, 0.1, 4000.0);
         let a = &below.data().tyres.fl;
         let b = &above.data().tyres.fl;
-        assert!((a.f_x - b.f_x).abs() < 0.1, "{} vs {}", a.f_x, b.f_x);
-        assert!((a.f_y - b.f_y).abs() < 0.1, "{} vs {}", a.f_y, b.f_y);
+        assert!(
+            (a.f_x - b.f_x).abs() < 0.1,
+            "{} vs {}",
+            a.f_x,
+            b.f_x
+        );
+        assert!(
+            (a.f_y - b.f_y).abs() < 0.1,
+            "{} vs {}",
+            a.f_y,
+            b.f_y
+        );
     }
 }
 
@@ -399,8 +409,14 @@ fn locked_wheel_with_external_force(external: f64) -> (f64, f64, f64) {
 fn locked_wheel_holds_sub_limit_load_and_slides_above_limit() {
     let (held_speed, held_position, held_force) = locked_wheel_with_external_force(1000.0);
     assert!(held_speed.abs() < 0.02, "speed={held_speed}");
-    assert!((held_force + 1000.0).abs() < 30.0, "force={held_force}");
-    assert!(held_position.abs() < 0.03, "position={held_position}");
+    assert!(
+        (held_force + 1000.0).abs() < 30.0,
+        "force={held_force}"
+    );
+    assert!(
+        held_position.abs() < 0.03,
+        "position={held_position}"
+    );
     let (sliding_speed, sliding_position, sliding_force) = locked_wheel_with_external_force(9000.0);
     assert!(
         sliding_speed > 2.0 && sliding_position > 1.0,

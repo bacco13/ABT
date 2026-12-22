@@ -113,7 +113,10 @@ impl<V: Scalar> ContactPassage<V> {
     /// longitudinal road coordinate x [m] on a material rib [-].
     /// Diagnostic access to the exact Fourier profile; no brush or roll.
     pub fn normal_load_flattening_at(&self, rib: usize, x: V) -> Option<[V; 2]> {
-        self.shell_flattening.as_ref()?.get(rib).map(|profile| profile.normal_load_position(x))
+        self.shell_flattening
+            .as_ref()?
+            .get(rib)
+            .map(|profile| profile.normal_load_position(x))
     }
 
     /// Row-averaged road pressure at longitudinal position x [m].
@@ -228,7 +231,9 @@ impl<V: Scalar> ContactFootprint<V> {
                 }
             })
             .collect();
-        let length_sum = ribs.iter().fold(V::ZERO, |sum, rib| sum + rib.length); // [m] sum of the rib chord lengths
+        let length_sum = ribs
+            .iter()
+            .fold(V::ZERO, |sum, rib| sum + rib.length); // [m] sum of the rib chord lengths
         if length_sum <= V::ZERO {
             return Vec::new();
         }

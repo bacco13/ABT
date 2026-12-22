@@ -16,8 +16,8 @@ use super::{
     mesh::{self, AdaptiveMesh},
     sliding::{self, magnitude, ReturnInput, ReturnResult, ReturnSettings, TreadState},
     BrushOutput, BrushPanel, BrushSettings, ContactTemperatures, Passage, Stria, TreadSimInput,
-    ADAPTIVE_CAPACITY_FACTOR, ADAPTIVE_SPEED_SQUARED_EPSILON, COMPACT_NODE_COUNT,
-    MIN_PASSAGE_LENGTH, PASSAGE_SPEED_EPSILON,
+    ADAPTIVE_CAPACITY_FACTOR, ADAPTIVE_SPEED_SQUARED_EPSILON, COMPACT_NODE_COUNT, MIN_PASSAGE_LENGTH,
+    PASSAGE_SPEED_EPSILON,
 };
 use crate::pneumos::{
     contact_patch::{ContactModel, ContactPassage, ContactRib},
@@ -90,15 +90,14 @@ impl Stria {
         let half = c(0.5);
         let lower = c(1.0 - self.transition_fraction); // [-] lower edge of smooth return transition
         let upper = c(1.0 + self.transition_fraction); // [-] upper edge of smooth return transition
-        let persson_coupled =
-            !COMPACT_SURFACE && compound.persson_thermal_coupling && temperatures.is_some();
+        let persson_coupled = !COMPACT_SURFACE && compound.persson_thermal_coupling && temperatures.is_some();
         let flash_response = temperatures.and_then(|t| t.contact_flash);
         let local_grip_feedback =
             COMPACT_SURFACE || flash_response.is_some_and(|response| response.grip_feedback);
-        let flash_enabled =
-            COMPACT_SURFACE || !persson_coupled && compound.friction_hot_ratio < 1.0;
+        let flash_enabled = COMPACT_SURFACE || !persson_coupled && compound.friction_hot_ratio < 1.0;
         let ring_pressure_curvature = passage.and_then(|p| p.pressure_curvature);
-        let count = if COMPACT_SURFACE { // [-] longitudinal panel count
+        let count = if COMPACT_SURFACE {
+            // [-] longitudinal panel count
             COMPACT_NODE_COUNT
         } else {
             self.tread_segments
@@ -112,8 +111,7 @@ impl Stria {
         let hot_ratio = c(compound.friction_hot_ratio); // [-] hot-to-cold friction ratio
         let cold_excess = c(1.0 - compound.friction_hot_ratio); // [-] cold fraction of friction capacity
         let inverse_flash_distance = c(compound.friction_flash_distance.recip()); // [1/m] reciprocal friction-decay distance
-        let speed_sensitive_friction =
-            !COMPACT_SURFACE && compound.friction_speed_coefficient != 0.0;
+        let speed_sensitive_friction = !COMPACT_SURFACE && compound.friction_speed_coefficient != 0.0;
         let regularized = COMPACT_SURFACE || self.transition_fraction > 0.0;
         let needs_belt_speed = speed_sensitive_friction || !regularized;
         let grip_law = GripLaw {
@@ -144,18 +142,24 @@ impl Stria {
                 let surface = map.temperature(&temperatures.surface); // [K] local surface temperature
                 let bulk = map.temperature(&temperatures.bulk); // [K] local rubber bulk temperature
                 let moduli = compound.rubber_moduli::<M>(bulk, passage_rate);
-                (map, surface, moduli, temperatures.mean_contact_stress)
+                (
+                    map,
+                    surface,
+                    moduli,
+                    temperatures.mean_contact_stress,
+                )
             });
-            let (zero_speed_friction, shear_modulus) = if let Some((map, surface, moduli, _)) =
-                thermal
-            {
+            let (zero_speed_friction, shear_modulus) = if let Some((map, surface, moduli, _)) = thermal {
                 map.accumulate(strip_area, &mut heat.area);
                 (
                     input.zero_speed_friction * compound.temperature_friction_factor::<M>(surface),
                     moduli.shear,
                 )
             } else {
-                (input.zero_speed_friction, M::c(compound.shear_modulus))
+                (
+                    input.zero_speed_friction,
+                    M::c(compound.shear_modulus),
+                )
             };
             let shear_stiffness = compound.tread_stiffness_per_area::<M>(shear_modulus); // [N/m³] shear stress per tread-tip deflection
             let strip_stiffness = shear_stiffness * strip_area; // [N/m] force per uniform displacement of the rib
@@ -167,14 +171,13 @@ impl Stria {
             }
             let inverse_speed = *inverse_speed.get_or_insert_with(|| M::c(1.0) / speed); // [s/m] reciprocal passage speed
             let belt = passage_belt.get_or_insert_with(|| {
-                let longest_chord =
-                    passage.map_or(input.contact_patch_length.to_f64(), |passage| {
-                        passage
-                            .ribs
-                            .iter()
-                            .map(|rib| rib.length.to_f64())
-                            .fold(0.0, f64::max)
-                    });
+                let longest_chord = passage.map_or(input.contact_patch_length.to_f64(), |passage| {
+                    passage
+                        .ribs
+                        .iter()
+                        .map(|rib| rib.length.to_f64())
+                        .fold(0.0, f64::max)
+                });
                 BeltPassage::new::<M, S>(
                     &input.belt,
                     M::DIRECTIONS != 0 && crate::pneumos::primitive_base::<M>(),
@@ -200,16 +203,17 @@ impl Stria {
                     * speed;
                 AdaptiveMesh::new(drive, capacity, count)
             });
-            let direction_sign = if input.rolling_speed > zero { // [-] sign of rolling direction
+            let direction_sign = if input.rolling_speed > zero {
+                // [-] sign of rolling direction
                 1.0
             } else {
                 -1.0
             };
             let direction = c(direction_sign); // [-] signed material passage direction
             let strain_direction = M::c(direction_sign); // [-] signed direction used to mirror belt strain
-            // Pair the upstream and downstream locations. Their belt modes
-            // have the same absolute coordinate, but the brush still visits
-            // every panel in the original transit order.
+                                                         // Pair the upstream and downstream locations. Their belt modes
+                                                         // have the same absolute coordinate, but the brush still visits
+                                                         // every panel in the original transit order.
             let compact = COMPACT_SURFACE || mesh.as_ref().is_some_and(AdaptiveMesh::compact);
             let grid = RibGrid {
                 mesh: mesh.as_ref(),
@@ -259,8 +263,11 @@ impl Stria {
             let mut rubber_elastic_energy = zero; // [J] stored elastic strain energy before tan(delta) loss
             let midpoint_motion = &midpoint_motion[..];
             let moment_positions = &moment_positions[..];
-            let flattening = passage.and_then(|p| p.shell_flattening.as_ref()).and_then(|p| p.get(rib_index));
-            let mut previous_flattening = flattening.map_or([zero; 2], |p| p.position(half_length * direction)); // [m] material-to-road transport at previous sample
+            let flattening = passage
+                .and_then(|p| p.shell_flattening.as_ref())
+                .and_then(|p| p.get(rib_index));
+            let mut previous_flattening =
+                flattening.map_or([zero; 2], |p| p.position(half_length * direction)); // [m] material-to-road transport at previous sample
             for (panel, shape) in pressure.panels(count).enumerate() {
                 let index = panel + 1;
                 let PanelMotion {
@@ -305,7 +312,8 @@ impl Stria {
                         belt_speed = magnitude::<M>(belt_velocity_x, belt_velocity_y);
                     }
                 }
-                let normal_pressure = if COMPACT_SURFACE { // [Pa] road-normal pressure
+                let normal_pressure = if COMPACT_SURFACE {
+                    // [Pa] road-normal pressure
                     mean_contact_pressure * pressure_shape
                 } else {
                     passage
@@ -325,13 +333,15 @@ impl Stria {
                             }
                         })
                 };
-                let rise = local_flash.as_ref().map_or(zero, |history| { // [K] local flash temperature rise
+                let rise = local_flash.as_ref().map_or(zero, |history| {
+                    // [K] local flash temperature rise
                     let rise = history.rise(); // [K] local flash temperature rise
                     flash_rise_area = flash_rise_area + rise * sample_area;
                     rise
                 });
                 let temperature = entry_temperature + rise; // [K] surface temperature including flash rise
-                let friction = grip::coefficient::<M>( // [-] local friction coefficient after reductions
+                let friction = grip::coefficient::<M>(
+                    // [-] local friction coefficient after reductions
                     grip_law,
                     GripInput {
                         reference_friction: input.zero_speed_friction,
@@ -363,8 +373,7 @@ impl Stria {
                             compression_pressure,
                             inverse_stiffness,
                         );
-                        rubber_elastic_energy =
-                            rubber_elastic_energy + elastic_energy_per_area * sample_area;
+                        rubber_elastic_energy = rubber_elastic_energy + elastic_energy_per_area * sample_area;
                     }
                 }
 
@@ -376,9 +385,7 @@ impl Stria {
                     if normal_pressure > zero {
                         let panel_normal = normal_pressure * sample_area; // [N] normal load carried by the panel
                         integrated_normal = integrated_normal + panel_normal;
-                        if friction <= zero
-                            && shear_stiffness > zero
-                            && (trial_x != zero || trial_y != zero)
+                        if friction <= zero && shear_stiffness > zero && (trial_x != zero || trial_y != zero)
                         {
                             // A loaded panel with zero grip slides freely.
                             sliding_normal = sliding_normal + panel_normal;
@@ -390,8 +397,7 @@ impl Stria {
                                 );
                             } else if flash_enabled {
                                 let distance = magnitude::<M>(trial_x, trial_y); // [m] local tread displacement/sliding distance
-                                cold_fraction =
-                                    cold_fraction * (-distance * inverse_flash_distance).exp();
+                                cold_fraction = cold_fraction * (-distance * inverse_flash_distance).exp();
                             }
                         }
                     }
@@ -456,8 +462,7 @@ impl Stria {
                             persson_distance = distance;
                         } else if flash_enabled {
                             // Apply the updated grip at the next node.
-                            cold_fraction =
-                                cold_fraction * (-distance * inverse_flash_distance).exp();
+                            cold_fraction = cold_fraction * (-distance * inverse_flash_distance).exp();
                         }
                         if COMPACT_SURFACE || thermal.is_some() {
                             panel_heat_flux = (slip_work / step_t).max(zero);
@@ -473,8 +478,7 @@ impl Stria {
                             compact,
                             stick_weight,
                         );
-                        rubber_elastic_energy =
-                            rubber_elastic_energy + elastic_energy_per_area * sample_area;
+                        rubber_elastic_energy = rubber_elastic_energy + elastic_energy_per_area * sample_area;
                     }
                 }
                 if let Some(history) = &mut local_flash {
@@ -482,10 +486,11 @@ impl Stria {
                     flash_peak_rise = flash_peak_rise.max(history.rise());
                 }
                 if persson_coupled && persson_distance > zero {
-                    let end_rise = local_flash.as_ref().map_or(zero, |history| history.rise()); // [K] flash temperature rise at the panel exit
+                    let end_rise = local_flash
+                        .as_ref()
+                        .map_or(zero, |history| history.rise()); // [K] flash temperature rise at the panel exit
                     let midpoint = entry_temperature + (rise + end_rise) * half;
-                    persson_grip =
-                        compound.advance_persson::<M>(persson_grip, persson_distance, midpoint);
+                    persson_grip = compound.advance_persson::<M>(persson_grip, persson_distance, midpoint);
                 }
                 let PanelLoads {
                     longitudinal_force,
@@ -514,17 +519,21 @@ impl Stria {
                 if flattening.is_some() {
                     // Additional contact power = -F dot (delta D / dt) [W].
                     // Divide by signed wheel speed to retain wheel work balance.
-                    flattening_torque = flattening_torque -
-                        (longitudinal_force * flattening_delta[0] + lateral_force * flattening_delta[1])
-                        / (step_t * input.wheel_angular_speed);
+                    flattening_torque = flattening_torque
+                        - (longitudinal_force * flattening_delta[0] + lateral_force * flattening_delta[1])
+                            / (step_t * input.wheel_angular_speed);
                 }
                 if let Some(samples) = samples.as_deref_mut() {
                     samples.push(BrushPanel {
-                        x: midpoint, y: rib.center, length: step_x, width: rib.width,
+                        x: midpoint,
+                        y: rib.center,
+                        length: step_x,
+                        width: rib.width,
                         pressure: normal_pressure,
                         shear_x: longitudinal_force / sample_area,
                         shear_y: lateral_force / sample_area,
-                        flattening_x: previous_flattening[0], flattening_y: previous_flattening[1],
+                        flattening_x: previous_flattening[0],
+                        flattening_y: previous_flattening[1],
                     });
                 }
                 rib_fy = rib_fy + lateral_force;
@@ -543,8 +552,7 @@ impl Stria {
             // Scale the full-adhesion slip stiffness of this rib by its
             // sticking length / full length. No extra traversal is needed.
             // C_bi * L_stick/L = (G/t * b*L) * L_stick/2 [N].
-            sticking_stiffness =
-                sticking_stiffness + strip_stiffness * (rib_sticking_length * half);
+            sticking_stiffness = sticking_stiffness + strip_stiffness * (rib_sticking_length * half);
             output.f_x = output.f_x + rib_fx;
             output.f_y = output.f_y + rib_fy;
             spin_moments[0] = spin_moments[0] + rib.center * rib_fx;
@@ -564,8 +572,7 @@ impl Stria {
                 map.accumulate(q_rubber_hyst, &mut heat.q_rubber_hyst);
             }
         }
-        output.yaw_moment =
-            raw_moment + output.f_x * input.belt.effective_center * M::c(yaw_arm_reduction);
+        output.yaw_moment = raw_moment + output.f_x * input.belt.effective_center * M::c(yaw_arm_reduction);
         output.m_z = raw_moment - M::c(lateral_offset) * output.f_x;
         if integrated_normal > zero {
             output.effective_friction = weighted_mu / integrated_normal;

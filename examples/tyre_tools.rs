@@ -75,14 +75,7 @@ impl<V: PneumosVariant> Rig<V> {
         }
     }
 
-    fn solve(
-        &mut self,
-        load: f64,
-        alpha: f64,
-        camber: f64,
-        kappa: f64,
-        seed: [f64; 3],
-    ) -> Result<Point> {
+    fn solve(&mut self, load: f64, alpha: f64, camber: f64, kappa: f64, seed: [f64; 3]) -> Result<Point> {
         let corner = self.tyre.corner();
         let speed = self.speed;
         let wheel = self.bus.data_mut().tyres.at_mut(corner);
@@ -141,13 +134,7 @@ impl<V: PneumosVariant> Rig<V> {
         Ok(())
     }
 
-    fn free_roll(
-        &mut self,
-        load: f64,
-        alpha: f64,
-        camber: f64,
-        seed: Option<Point>,
-    ) -> Result<Point> {
+    fn free_roll(&mut self, load: f64, alpha: f64, camber: f64, seed: Option<Point>) -> Result<Point> {
         let mut point = self.solve(
             load,
             alpha,
@@ -161,19 +148,24 @@ impl<V: PneumosVariant> Rig<V> {
             if point.fx.abs() <= 0.05 {
                 return Ok(point);
             }
-            let slope = previous.map_or(0.0, |p| (point.fx - p.fx) / (point.kappa - p.kappa));
+            let slope = previous.map_or(0.0, |p| {
+                (point.fx - p.fx) / (point.kappa - p.kappa)
+            });
             let step = if slope.is_finite() && slope > 100.0 {
                 (-point.fx / slope).clamp(-0.006, 0.006)
             } else {
                 -0.0001 * point.fx.signum()
             };
             previous = Some(point);
-            point = self.solve(load, alpha, camber, point.kappa + step, point.state)?;
+            point = self.solve(
+                load,
+                alpha,
+                camber,
+                point.kappa + step,
+                point.state,
+            )?;
         }
-        Err(
-            format!("Fx did not balance at {load} N, {alpha} deg slip and {camber} deg camber")
-                .into(),
-        )
+        Err(format!("Fx did not balance at {load} N, {alpha} deg slip and {camber} deg camber").into())
     }
 }
 
@@ -187,7 +179,10 @@ fn row(
     b: f64,
 ) -> io::Result<()> {
     if let Some(y) = y {
-        writeln!(out, "{axle},{kind},{x:.10},{y:.10},{a:.10},{b:.10}")
+        writeln!(
+            out,
+            "{axle},{kind},{x:.10},{y:.10},{a:.10},{b:.10}"
+        )
     } else {
         writeln!(out, "{axle},{kind},{x:.10},,,")
     }
@@ -235,7 +230,9 @@ fn export_force_curves<V: PneumosVariant>(
             let mut seed = centre;
             for n in 1..=count {
                 let x = sign * f64::from(n) * step;
-                let point = solve(rig, x, seed).or_else(|_| solve(rig, x, None)).ok();
+                let point = solve(rig, x, seed)
+                    .or_else(|_| solve(rig, x, None))
+                    .ok();
                 if point.is_some() {
                     seed = point;
                 }
@@ -366,14 +363,13 @@ fn main() -> Result<()> {
     let [setup, model, values @ ..] = args.as_slice() else {
         return Err("expected SETUP MODEL PSI SPEED_KPH LOAD_KN CAMBER_DEG PATCH_SLIP_DEG GRIP KBEND KTORS KLAT KVERT".into());
     };
-    let model = PneumosModel::from_selector(model)
-        .ok_or("PneumoVis supports forma, pneumos, arcus and corona")?;
+    let model =
+        PneumosModel::from_selector(model).ok_or("PneumoVis supports forma, pneumos, arcus and corona")?;
     let numbers = values
         .iter()
         .map(|s| s.parse::<f64>())
         .collect::<std::result::Result<Vec<_>, _>>()?;
-    let [psi, speed, load, camber, alpha, grip, bend, yaw, lateral, vertical] = numbers.as_slice()
-    else {
+    let [psi, speed, load, camber, alpha, grip, bend, yaw, lateral, vertical] = numbers.as_slice() else {
         return Err("expected ten numeric conditions and modifiers".into());
     };
     if numbers.iter().any(|x| !x.is_finite())
@@ -382,8 +378,7 @@ fn main() -> Result<()> {
             .any(|x| **x <= 0.0)
     {
         return Err(
-            "conditions must be finite and pressure, speed, load and modifiers must be positive"
-                .into(),
+            "conditions must be finite and pressure, speed, load and modifiers must be positive".into(),
         );
     }
     let conditions = Conditions {
@@ -409,11 +404,9 @@ fn main() -> Result<()> {
         PneumosModel::Forma => export::<Forma>(&mut out, &cfg, &conditions, |contact, data| {
             contact.tensioned_ring_outline::<Fast>(data, 160)
         })?,
-        PneumosModel::Pneumos => {
-            export::<Configured>(&mut out, &cfg, &conditions, |contact, data| {
-                contact.tensioned_ring_outline::<Fast>(data, 160)
-            })?
-        }
+        PneumosModel::Pneumos => export::<Configured>(&mut out, &cfg, &conditions, |contact, data| {
+            contact.tensioned_ring_outline::<Fast>(data, 160)
+        })?,
         PneumosModel::Arcus => export::<Arcus>(&mut out, &cfg, &conditions, |_, _| Vec::new())?,
         PneumosModel::Corona => export::<Corona>(&mut out, &cfg, &conditions, |_, _| Vec::new())?,
         PneumosModel::Principia | PneumosModel::Lentus => {

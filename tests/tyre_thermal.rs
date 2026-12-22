@@ -73,15 +73,20 @@ fn closed_network_conserves_energy_and_links_pressure_to_kelvin() {
     );
 
     let cell_area = std::f64::consts::TAU * d.r * tyre.structural.belt_width / WIDTH as f64;
-    let rubber_capacity =
-        cell_area * tyre.compound.thickness / RUBBER_LAYERS as f64 * 1150.0 * 1700.0;
+    let rubber_capacity = cell_area * tyre.compound.thickness / RUBBER_LAYERS as f64 * 1150.0 * 1700.0;
     let belt_capacity = cell_area * tyre.structural.belt_thickness / BELT_LAYERS as f64
         * tyre.structural.belt_density
         * 1100.0;
     let gas_capacity = reference_pressure * 0.025 * 718.0 / (287.05 * WARM);
     let rim_capacity = 7.0 * 900.0;
-    let power: f64 = t.t_dot[..RUBBER_LAYERS * WIDTH].iter().sum::<f64>() * rubber_capacity
-        + t.t_dot[RUBBER_LAYERS * WIDTH..].iter().sum::<f64>() * belt_capacity
+    let power: f64 = t.t_dot[..RUBBER_LAYERS * WIDTH]
+        .iter()
+        .sum::<f64>()
+        * rubber_capacity
+        + t.t_dot[RUBBER_LAYERS * WIDTH..]
+            .iter()
+            .sum::<f64>()
+            * belt_capacity
         + t.gas_temperature_dot * gas_capacity
         + t.rim_temperature_dot * rim_capacity;
     close(power, 0.0, 1e-9);
@@ -138,7 +143,9 @@ fn road_air_and_rim_exchange_have_the_expected_signs() {
     // The road exchanges heat even at standstill and acts only on the surface.
     let t = &bus.data().tyres.fl.thermal;
     assert!(t.t_dot[1] > 0.0 && t.t_dot[2] > 0.0);
-    assert!(t.t_dot[WIDTH..].iter().all(|rate| rate.abs() < 1e-12));
+    assert!(t.t_dot[WIDTH..]
+        .iter()
+        .all(|rate| rate.abs() < 1e-12));
 }
 
 #[test]
@@ -150,7 +157,13 @@ fn contact_mapping_preserves_heat_and_temperature_work() {
         normal_force: 1000.0,
     };
     let map = ContactThermalWeights::for_rib(0.28, &rib);
-    assert!(map.0.iter().filter(|weight| **weight > 0.0).count() >= 2);
+    assert!(
+        map.0
+            .iter()
+            .filter(|weight| **weight > 0.0)
+            .count()
+            >= 2
+    );
     assert!(map.0.iter().all(|weight| *weight >= -1e-14));
     close(map.0.iter().sum::<f64>(), 1.0, 1e-14);
     let mut flux = [0.0; WIDTH];
@@ -159,7 +172,10 @@ fn contact_mapping_preserves_heat_and_temperature_work() {
     let temperature = [280.0, 300.0, 320.0, 350.0];
     close(
         map.temperature(&temperature) * 250.0,
-        flux.iter().zip(temperature).map(|(q, t)| q * t).sum(),
+        flux.iter()
+            .zip(temperature)
+            .map(|(q, t)| q * t)
+            .sum(),
         1e-9,
     );
 }
@@ -228,7 +244,10 @@ fn gross_sliding_heat_matches_interface_work_and_stays_at_the_surface() {
 
 #[test]
 fn rolling_hysteresis_separates_rubber_and_belt_sources() {
-    let config = setup("", r#""friction_to_tyre":0,"belt":{"loss_tangent":0},"#);
+    let config = setup(
+        "",
+        r#""friction_to_tyre":0,"belt":{"loss_tangent":0},"#,
+    );
     let (mut tyre, mut bus) = rig::<Fast>(&config);
     rolling(&mut bus, 20.0, 0.0, 4000.0);
     tyre.evaluate(&mut bus);
@@ -279,16 +298,17 @@ fn compression_hysteresis_matches_integrated_parabolic_elastic_energy() {
     // continuous mean square by this factor for a parabolic chord.
     let inv_n2 = 1.0 / 25.0;
     let quadrature_factor = 1.0 - 5.0 / 6.0 * inv_n2 + 2.0 / 3.0 * inv_n2 * inv_n2;
-    let elastic_energy = 0.6 * d.f_z * membrane_pressure * tyre.compound.thickness
-        / compression_modulus
-        * quadrature_factor; // [J] compressive elastic energy stored in the patch
+    let elastic_energy =
+        0.6 * d.f_z * membrane_pressure * tyre.compound.thickness / compression_modulus * quadrature_factor; // [J] compressive elastic energy stored in the patch
     let expected_power = std::f64::consts::TAU * 0.04 * speed / rib.length * elastic_energy; // [W] hysteresis loss
 
     let rubber_cell_area = std::f64::consts::TAU * d.r * tyre.structural.belt_width / WIDTH as f64; // [m²]
     let rubber_cell_capacity =
         rubber_cell_area * tyre.compound.thickness / RUBBER_LAYERS as f64 * 1150.0 * 1700.0; // [J/K]
-    let actual_power =
-        d.thermal.t_dot[..RUBBER_LAYERS * WIDTH].iter().sum::<f64>() * rubber_cell_capacity; // [W] energy rate recovered from the thermal state
+    let actual_power = d.thermal.t_dot[..RUBBER_LAYERS * WIDTH]
+        .iter()
+        .sum::<f64>()
+        * rubber_cell_capacity; // [W] energy rate recovered from the thermal state
     close(actual_power, expected_power, 1e-9);
 }
 
@@ -331,8 +351,16 @@ fn gaussian_and_maxwell_calibration_reaches_the_target_moduli() {
         1e-12,
     );
     let frequency = compound.thermal.reference_frequency;
-    let modulus = |temperature, hz| compound.rubber_moduli::<Fast>(temperature, hz).shear;
-    close(modulus(WARM, frequency), compound.shear_modulus, 1e-9);
+    let modulus = |temperature, hz| {
+        compound
+            .rubber_moduli::<Fast>(temperature, hz)
+            .shear
+    };
+    close(
+        modulus(WARM, frequency),
+        compound.shear_modulus,
+        1e-9,
+    );
     close(
         modulus(WARM + 20.0, frequency) / compound.shear_modulus,
         0.8,
@@ -384,21 +412,30 @@ fn contact_flash_is_causal_and_preserves_traction_and_heat_balance() {
     let rise = hot.thermal.contact_peak_temperature_rise;
     resolved.evaluate(&mut heated);
     assert_eq!(
-        heated.data().tyres.fl.thermal.contact_peak_temperature_rise,
+        heated
+            .data()
+            .tyres
+            .fl
+            .thermal
+            .contact_peak_temperature_rise,
         rise
     );
     rolling(&mut heated, 0.0, 0.0, 4000.0);
     resolved.evaluate(&mut heated);
     assert_eq!(
-        heated.data().tyres.fl.thermal.contact_peak_temperature_rise,
+        heated
+            .data()
+            .tyres
+            .fl
+            .thermal
+            .contact_peak_temperature_rise,
         0.0
     );
 }
 
 #[test]
 fn contact_flash_can_change_grip_with_the_fixed_ratio_law() {
-    let (mut monitor, mut one_way) =
-        rig::<Fast>(&setup("", r#""contact_flash_enabled":1,"#));
+    let (mut monitor, mut one_way) = rig::<Fast>(&setup("", r#""contact_flash_enabled":1,"#));
     let (mut tyre, mut feedback) = rig::<Fast>(&setup(
         "",
         r#""contact_flash_enabled":1,"contact_flash_grip_feedback":1,"#,
@@ -413,7 +450,10 @@ fn contact_flash_can_change_grip_with_the_fixed_ratio_law() {
         assert_eq!(heated.thermal.t[..WIDTH], [WARM; WIDTH]);
         if slip == 0.0 {
             assert_eq!(heated.thermal.contact_peak_temperature_rise, 0.0);
-            assert_eq!(heated.friction_capacity, reference.friction_capacity);
+            assert_eq!(
+                heated.friction_capacity,
+                reference.friction_capacity
+            );
         } else {
             assert!(heated.thermal.contact_peak_temperature_rise > 0.0);
             assert!(heated.friction_capacity < reference.friction_capacity);
@@ -439,8 +479,16 @@ fn coupled_thermal_jacobian_agrees_with_finite_differences() {
 
 fn check_coupled_thermal_jacobian(contact_flash: bool, persson: bool) {
     fn rates<M: ModelType>(input: [M::Value; 3], contact_flash: bool, persson: bool) -> [M::Value; 5] {
-        let thermal_key = if contact_flash { r#""contact_flash_enabled":1,"# } else { "" };
-        let grip_key = if persson { r#""persson_thermal_coupling":1,"# } else { "" };
+        let thermal_key = if contact_flash {
+            r#""contact_flash_enabled":1,"#
+        } else {
+            ""
+        };
+        let grip_key = if persson {
+            r#""persson_thermal_coupling":1,"#
+        } else {
+            ""
+        };
         let (mut tyre, mut bus) = rig::<M>(&setup(grip_key, thermal_key));
         rolling(&mut bus, 30.0, 0.12, 5000.0);
         let d = &mut bus.data_mut().tyres.fl;
@@ -523,8 +571,7 @@ fn configured_heat_transfer_coefficients_and_cavity_properties_set_the_rates() {
         -q_gas_belt / gas_capacity,
         1e-10,
     );
-    let belt_capacity = total_area / WIDTH as f64 * tyre.structural.belt_thickness
-        / BELT_LAYERS as f64
+    let belt_capacity = total_area / WIDTH as f64 * tyre.structural.belt_thickness / BELT_LAYERS as f64
         * tyre.structural.belt_density
         * 1100.0;
     close(

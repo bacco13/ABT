@@ -27,7 +27,7 @@ const COEFFICIENTS: usize = 6; // [-] number of fitted Chebyshev coefficients
 
 #[derive(Debug)]
 pub(in crate::pneumos) struct ShellLoadedRadius {
-    pressure: f64, // [Pa] reference inflation pressure
+    pressure: f64,      // [Pa] reference inflation pressure
     pressure_step: f64, // [-] fractional inflation-pressure sample offset
     points: Vec<ShellSample>,
 }
@@ -75,10 +75,13 @@ impl ShellLoadedRadius {
         if model != ShellModel::Finite {
             return Self::build(construction, reference, model).map(Arc::new);
         }
-        let mut cache = FIT_CACHE.lock().map_err(|_| "invalid shell fit cache")?;
-        if let Some(entry) = cache.iter().find(|entry| {
-            entry.construction == *construction && entry.pressure == reference.pressure
-        }) {
+        let mut cache = FIT_CACHE
+            .lock()
+            .map_err(|_| "invalid shell fit cache")?;
+        if let Some(entry) = cache
+            .iter()
+            .find(|entry| entry.construction == *construction && entry.pressure == reference.pressure)
+        {
             return Ok(Arc::clone(&entry.model));
         }
         let fitted = Arc::new(Self::build(construction, reference, model)?);
@@ -100,7 +103,8 @@ impl ShellLoadedRadius {
         reference: &NaturalSection,
         model: ShellModel,
     ) -> Result<Self, &'static str> {
-        let pressure_step = if model == ShellModel::Finite { // [-] fractional inflation-pressure sample offset
+        let pressure_step = if model == ShellModel::Finite {
+            // [-] fractional inflation-pressure sample offset
             FINITE_PRESSURE_STEP
         } else {
             LINEAR_PRESSURE_STEP
@@ -114,8 +118,8 @@ impl ShellLoadedRadius {
                         let at = if omega == 0.0 && offset == 0.0 {
                             reference
                         } else {
-                            section = construction
-                                .solve_at_spin(reference.pressure * (1.0 + offset), omega)?;
+                            section =
+                                construction.solve_at_spin(reference.pressure * (1.0 + offset), omega)?;
                             &section
                         };
                         let meridian = construction.contact_meridian_at_spin(at, omega)?;
@@ -165,7 +169,8 @@ impl ShellLoadedRadius {
         let p = saturate_unit(p);
         let speed = omega / V::from_f64(MAX_OMEGA);
         let spin = saturate_unit(speed * speed);
-        let pressure_weights = [ // [-] interpolation weights in normalized pressure
+        let pressure_weights = [
+            // [-] interpolation weights in normalized pressure
             V::from_f64(0.5) * p * (p - V::ONE),
             V::ONE - p * p,
             V::from_f64(0.5) * p * (p + V::ONE),
@@ -177,7 +182,9 @@ impl ShellLoadedRadius {
             .points
             .iter()
             .zip(weights.clone())
-            .fold(V::ZERO, |r, (point, w)| r + w * V::from_f64(point.radius));
+            .fold(V::ZERO, |r, (point, w)| {
+                r + w * V::from_f64(point.radius)
+            });
         let compression = radius - height; // [m] normal compression relative to the sampled unloaded radius
         if compression <= V::ZERO {
             return (compression, V::ZERO);
@@ -207,10 +214,7 @@ impl ShellLaw {
                     .expect("upright shell normal contact failed");
                 V::from_f64(force) + (compression - V::from_f64(primal)) * V::from_f64(tangent)
             }
-            Self::Fitted {
-                coefficients,
-                limit,
-            } => {
+            Self::Fitted { coefficients, limit } => {
                 let end = V::from_f64(*limit);
                 let x = compression.min(end) / end;
                 let basis = chebyshev(V::from_f64(2.0) * x - V::ONE);
@@ -219,8 +223,7 @@ impl ShellLaw {
                     .zip(basis)
                     .fold(V::ZERO, |a, (&c, t)| a + V::from_f64(c) * t);
                 if compression > end {
-                    force
-                        + (compression - end) * V::from_f64(endpoint_tangent(coefficients, *limit))
+                    force + (compression - end) * V::from_f64(endpoint_tangent(coefficients, *limit))
                 } else {
                     force
                 }
@@ -281,13 +284,23 @@ fn fit_contact(contact: &NormalContact) -> Result<ShellLaw, &'static str> {
 /// Sample the nonlinear finite shell at prescribed loads [N] to fit its normal force response.
 fn fit_finite(contact: &FiniteContact) -> Result<ShellLaw, &'static str> {
     let mut state = State::default();
-    let samples = FINITE_LOADS.map(|load| contact.compression(load, &mut state).map(|d| [d, load]));
-    fit_samples(&samples.into_iter().collect::<Result<Vec<_>, _>>()?)
+    let samples = FINITE_LOADS.map(|load| {
+        contact
+            .compression(load, &mut state)
+            .map(|d| [d, load])
+    });
+    fit_samples(
+        &samples
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()?,
+    )
 }
 
 /// Fit the force [N] versus compression [m] samples in the constrained Chebyshev basis.
 fn fit_samples(samples: &[[f64; 2]]) -> Result<ShellLaw, &'static str> {
-    let limit = samples.last().ok_or("missing loaded-radius fit samples")?[0]; // [m] maximum compression supported by the fitted law
+    let limit = samples
+        .last()
+        .ok_or("missing loaded-radius fit samples")?[0]; // [m] maximum compression supported by the fitted law
     if samples[0][0] <= 0.0 || samples.windows(2).any(|x| x[1][0] <= x[0][0]) {
         return Err("non-monotone loaded-radius reference samples");
     }
@@ -310,10 +323,7 @@ fn fit_samples(samples: &[[f64; 2]]) -> Result<ShellLaw, &'static str> {
     if endpoint_tangent(&coefficients, limit) <= 0.0 {
         return Err("non-positive upright shell extrapolation slope");
     }
-    let law = ShellLaw::Fitted {
-        coefficients,
-        limit,
-    };
+    let law = ShellLaw::Fitted { coefficients, limit };
     let mut last = 0.0;
     for i in 1..=256 {
         let value = law.force(limit * i as f64 / 256.0);

@@ -141,7 +141,10 @@ impl Orma {
     ) {
         self.nominal_cache = NominalCache::default();
         let default = FootprintTolerance::default();
-        let load_relative = setup.get("footprint_load_relative_tolerance", default.load_relative);
+        let load_relative = setup.get(
+            "footprint_load_relative_tolerance",
+            default.load_relative,
+        );
         let edge_step_m = setup.get("footprint_edge_tolerance_m", default.edge_step_m); // [m] footprint edge regularisation length
         assert!(
             load_relative.is_finite() && load_relative > 0.0,
@@ -164,7 +167,9 @@ impl Orma {
         self.nrows = configured_rows(setup);
         self.belt_width = belt_width;
         self.camber_sign = if setup.corner.is_left() { 1.0 } else { -1.0 };
-        self.belt_mass_per_area = setup.get("belt_density", DEFAULT_BELT_DENSITY).max(0.0)
+        self.belt_mass_per_area = setup
+            .get("belt_density", DEFAULT_BELT_DENSITY)
+            .max(0.0)
             * setup
                 .get("belt_thickness", DEFAULT_BELT_THICKNESS)
                 .max(1.0e-9);
@@ -182,7 +187,11 @@ impl Orma {
             "rib_shoulder_refinement must be in [0, 1]"
         );
         assert!(
-            refinement == 0.0 || matches!(choice.projection, ProjectionChoice::Projected { .. }),
+            refinement == 0.0
+                || matches!(
+                    choice.projection,
+                    ProjectionChoice::Projected { .. }
+                ),
             "rib_shoulder_refinement currently requires projected shell contact"
         );
         self.lateral_mesh = (refinement > 0.0).then(|| LateralMesh::new(self.nrows, refinement));
@@ -208,8 +217,7 @@ impl Orma {
         self.projection = match choice.projection {
             ProjectionChoice::Membrane => None,
             ProjectionChoice::Projected { coupled, roll } => {
-                let section =
-                    natural.expect("projected shell pressure requires construction geometry");
+                let section = natural.expect("projected shell pressure requires construction geometry");
                 let computed;
                 let meridian = match meridian {
                     Some(meridian) => meridian,
@@ -243,8 +251,12 @@ impl Orma {
                             .expect("could not initialise coupled shell contact")
                         }),
                         flattening_enabled,
-                        setup.get("shell_flattening_modes", 32.0).clamp(1.0, 32.0) as usize,
-                        setup.get("shell_pressure_smoothing", 0.0).clamp(0.0, 1.0),
+                        setup
+                            .get("shell_flattening_modes", 32.0)
+                            .clamp(1.0, 32.0) as usize,
+                        setup
+                            .get("shell_pressure_smoothing", 0.0)
+                            .clamp(0.0, 1.0),
                     )
                     .expect("could not initialise projected shell pressure"),
                 );
@@ -309,14 +321,8 @@ impl Orma {
             if let Ok(mut cache) = self.nominal_cache.0.try_lock() {
                 if let Some(section) = self.build_section::<M, CONSTRUCTION>(data) {
                     let key = FootprintKey {
-                        inputs: [
-                            data.r,
-                            data.omega,
-                            data.inflation_pressure,
-                            data.camber,
-                            data.f_z,
-                        ]
-                        .map(|x| x.to_f64().to_bits()),
+                        inputs: [data.r, data.omega, data.inflation_pressure, data.camber, data.f_z]
+                            .map(|x| x.to_f64().to_bits()),
                         rows: self.nrows,
                         construction: CONSTRUCTION,
                     };
@@ -326,11 +332,13 @@ impl Orma {
                         let ribs = saved.ribs.iter().map(|&rib| rib.map(c)).collect();
                         if self.shell_projection().is_some() && self.nrows <= CACHED_CONTACT_RIBS {
                             data.projected_rib_loads = std::array::from_fn(|i| {
-                                saved.ribs.get(i).map_or(c(0.0), |rib| c(rib.normal_force))
+                                saved
+                                    .ribs
+                                    .get(i)
+                                    .map_or(c(0.0), |rib| c(rib.normal_force))
                             });
                         }
-                        let mut passage =
-                            ContactPassage::from_ribs(ribs, Self::pressure_curvature(&section));
+                        let mut passage = ContactPassage::from_ribs(ribs, Self::pressure_curvature(&section));
                         passage.section = Some(section);
                         passage.nominal_roll = Some(c(saved.roll));
                         return Some(passage);
@@ -389,13 +397,23 @@ impl Orma {
         project_pressure: bool,
     ) -> Option<ContactPassage<M::Value>> {
         if let Some(ring) = self.build_section::<M, CONSTRUCTION>(data) {
-            return self.solve_section::<M>(data, ring, prepare_passage, project_pressure, None);
+            return self.solve_section::<M>(
+                data,
+                ring,
+                prepare_passage,
+                project_pressure,
+                None,
+            );
         }
         let footprint = self.footprint::<M>(data.f_z, data.inflation_pressure, data.r);
-        ContactGeometry::new(M::c(0.0), footprint.length, footprint.width, footprint.area)
-            .publish::<M>(data);
-        prepare_passage
-            .then(|| ContactPassage::from_ribs(footprint.ribs(self.nrows, data.f_z), None))
+        ContactGeometry::new(
+            M::c(0.0),
+            footprint.length,
+            footprint.width,
+            footprint.area,
+        )
+        .publish::<M>(data);
+        prepare_passage.then(|| ContactPassage::from_ribs(footprint.ribs(self.nrows, data.f_z), None))
     }
 
     /// Solve the current footprint section from wheel load, camber and inflated geometry.
@@ -408,7 +426,10 @@ impl Orma {
         initial_depth: Option<f64>,
     ) -> Option<ContactPassage<M::Value>> {
         if project_pressure {
-            if let Some(shell) = self.shell_projection().and_then(|s| s.reduced.as_ref()) {
+            if let Some(shell) = self
+                .shell_projection()
+                .and_then(|s| s.reduced.as_ref())
+            {
                 let result = shell.solve(
                     &ring,
                     data.f_z,
@@ -420,13 +441,11 @@ impl Orma {
                     .ribs
                     .iter()
                     .fold(M::c(0.0), |area, rib| area + rib.area());
-                ContactGeometry::new(result.depth, result.length, result.width, area)
-                    .publish::<M>(data);
+                ContactGeometry::new(result.depth, result.length, result.width, area).publish::<M>(data);
                 return prepare_passage.then_some(result.passage);
             }
         }
-        let (depth, mut ribs, length, width) =
-            ring.solve_footprint(data.f_z, self.nrows, initial_depth);
+        let (depth, mut ribs, length, width) = ring.solve_footprint(data.f_z, self.nrows, initial_depth);
         if let Some(mesh) = &self.lateral_mesh {
             ribs = ring.refine_ribs(depth, data.f_z, ribs, mesh);
         }
@@ -448,11 +467,15 @@ impl Orma {
                 );
             }
             if self.nrows <= CACHED_CONTACT_RIBS {
-                data.projected_rib_loads =
-                    std::array::from_fn(|i| ribs.get(i).map_or(M::c(0.0), |rib| rib.normal_force));
+                data.projected_rib_loads = std::array::from_fn(|i| {
+                    ribs.get(i)
+                        .map_or(M::c(0.0), |rib| rib.normal_force)
+                });
             }
         }
-        let area = ribs.iter().fold(M::c(0.0), |area, rib| area + rib.area()); // [m²] contact area
+        let area = ribs
+            .iter()
+            .fold(M::c(0.0), |area, rib| area + rib.area()); // [m²] contact area
         ContactGeometry::new(depth, length, width, area).publish::<M>(data);
         prepare_passage.then(|| {
             let mut passage = ContactPassage::from_ribs(ribs, Self::pressure_curvature(&ring));
@@ -469,8 +492,11 @@ impl Orma {
     /// This changes only load distribution, not footprint, casing, roll,
     /// shell flattening or the unloaded radius.
     fn uniform_rib_loads<V: Scalar>(force: V, ribs: &mut [ContactRib<V>]) {
-        let area = ribs.iter().fold(V::ZERO, |sum, rib| sum + rib.area()); // [m²] total footprint area integrated across ribs
-        let mean = if area > V::ZERO && force > V::ZERO { // [Pa] mean contact pressure
+        let area = ribs
+            .iter()
+            .fold(V::ZERO, |sum, rib| sum + rib.area()); // [m²] total footprint area integrated across ribs
+        let mean = if area > V::ZERO && force > V::ZERO {
+            // [Pa] mean contact pressure
             force / area // [Pa] uniform widthwise mean pressure
         } else {
             V::ZERO
@@ -491,7 +517,10 @@ impl Orma {
         if mean_pressure <= M::c(0.0) || half_length <= M::c(0.0) || position.abs() >= half_length {
             return M::c(0.0);
         }
-        mean_pressure * self.longitudinal_pressure.shape_at(position / half_length)
+        mean_pressure
+            * self
+                .longitudinal_pressure
+                .shape_at(position / half_length)
     }
 
     /// Pressure at x = 0 [Pa] in each contact rib, before longitudinal panel averaging.
@@ -508,15 +537,13 @@ impl Orma {
             NormalLaw::Tensioned { casing, .. } => {
                 Some(V::from_f64(0.5) * casing * patch.camber_cos / patch.radius)
             }
-            NormalLaw::Membrane { .. }
-            | NormalLaw::LoadClosed { .. }
-            | NormalLaw::CltBending { .. } => None,
+            NormalLaw::Membrane { .. } | NormalLaw::LoadClosed { .. } | NormalLaw::CltBending { .. } => None,
         }
     }
 
     /// Panel-average pressure for the equivalent constant-width ring rib.
     pub(crate) fn passage_pressure<M: ModelType>(
-        mean: M::Value, // [Pa] mean contact pressure
+        mean: M::Value,        // [Pa] mean contact pressure
         half_length: M::Value, // [m] contact half-chord
         midpoint: M::Value,
         step: M::Value,
@@ -591,7 +618,10 @@ impl Orma {
         data: &TyreData<M>,
         ring: SectionPatch<M::Value>,
     ) -> ContactPassage<M::Value> {
-        if let Some(shell) = self.shell_projection().and_then(|s| s.reduced.as_ref()) {
+        if let Some(shell) = self
+            .shell_projection()
+            .and_then(|s| s.reduced.as_ref())
+        {
             return shell
                 .solve(
                     &ring,
@@ -657,8 +687,7 @@ impl Orma {
         let law = match self.footprint_strategy {
             FootprintStrategy::NaturalRing(support) => {
                 let speed = data.omega * radius;
-                let tension = data.inflation_pressure.max(M::c(0.0))
-                    * M::c(support.tension_per_pa_and_width)
+                let tension = data.inflation_pressure.max(M::c(0.0)) * M::c(support.tension_per_pa_and_width)
                     + M::c(support.mass_per_area) * speed * speed;
                 let tension = tension.max(M::c(1.0));
                 let casing = M::c(support.casing);
@@ -678,13 +707,9 @@ impl Orma {
                         *value = *value + M::c(rate) * spin_squared;
                     }
                     match support.reaction {
-                        ConstructionReaction::Casing {
-                            stiffness,
-                            spin_rate,
-                        } => NormalLaw::Membrane {
+                        ConstructionReaction::Casing { stiffness, spin_rate } => NormalLaw::Membrane {
                             pressure,
-                            casing: (M::c(stiffness) + M::c(spin_rate) * spin_squared)
-                                .max(M::c(0.0)),
+                            casing: (M::c(stiffness) + M::c(spin_rate) * spin_squared).max(M::c(0.0)),
                         },
                         ConstructionReaction::CltBending {
                             rigidity,
@@ -692,8 +717,8 @@ impl Orma {
                             mass_per_area,
                         } => {
                             let speed = data.omega * radius;
-                            let tension = pressure * M::c(tension_per_pa)
-                                + M::c(mass_per_area) * speed * speed;
+                            let tension =
+                                pressure * M::c(tension_per_pa) + M::c(mass_per_area) * speed * speed;
                             NormalLaw::CltBending {
                                 pressure,
                                 rigidity: M::c(rigidity),
@@ -768,39 +793,49 @@ impl Orma {
         if data.f_z <= M::c(0.0) {
             return Vec::new();
         }
-        self.section_patch::<M>(data).map_or_else(Vec::new, |ring| {
-            if self.shell_projection().is_some_and(|s| s.reduced.is_some()) {
-                return self
-                    .section_passage::<M>(data, ring)
-                    .ribs
-                    .into_iter()
-                    .map(|rib| (rib.center, rib.length, rib.normal_force / rib.width))
-                    .collect();
-            }
-            let mut outline = ring.outline(
-                data.contact_patch_ring_depth,
-                data.f_z,
-                intervals.clamp(1, 1024),
-                self.nrows,
-            );
-            if self.shell_projection().is_some() {
-                let ribs = self.passage::<M>(data).ribs;
-                if let Some(first) = ribs.first() {
-                    let left = first.center - M::c(0.5) * first.width;
-                    for (y, chord, line_load) in &mut outline {
-                        let i = if self.lateral_mesh.is_some() {
-                            ribs.partition_point(|rib| rib.center + M::c(0.5) * rib.width < *y)
-                        } else {
-                            ((*y - left) / first.width).to_f64() as usize
-                        };
-                        *line_load = *chord
-                            * ring.area_jacobian(*y)
-                            * ribs[i.min(ribs.len() - 1)].mean_contact_pressure();
+        self.section_patch::<M>(data)
+            .map_or_else(Vec::new, |ring| {
+                if self
+                    .shell_projection()
+                    .is_some_and(|s| s.reduced.is_some())
+                {
+                    return self
+                        .section_passage::<M>(data, ring)
+                        .ribs
+                        .into_iter()
+                        .map(|rib| {
+                            (
+                                rib.center,
+                                rib.length,
+                                rib.normal_force / rib.width,
+                            )
+                        })
+                        .collect();
+                }
+                let mut outline = ring.outline(
+                    data.contact_patch_ring_depth,
+                    data.f_z,
+                    intervals.clamp(1, 1024),
+                    self.nrows,
+                );
+                if self.shell_projection().is_some() {
+                    let ribs = self.passage::<M>(data).ribs;
+                    if let Some(first) = ribs.first() {
+                        let left = first.center - M::c(0.5) * first.width;
+                        for (y, chord, line_load) in &mut outline {
+                            let i = if self.lateral_mesh.is_some() {
+                                ribs.partition_point(|rib| rib.center + M::c(0.5) * rib.width < *y)
+                            } else {
+                                ((*y - left) / first.width).to_f64() as usize
+                            };
+                            *line_load = *chord
+                                * ring.area_jacobian(*y)
+                                * ribs[i.min(ribs.len() - 1)].mean_contact_pressure();
+                        }
                     }
                 }
-            }
-            outline
-        })
+                outline
+            })
     }
 
     /// Construct the shared footprint from the solved contact dimensions.
@@ -855,7 +890,11 @@ fn read_crown(setup: &CornerSetup<'_>) -> Crown {
 
 /// Reset the published contact outputs when the tyre is unloaded.
 fn reset_contact<M: ModelType>(data: &mut TyreData<M>, setup: &CornerSetup<'_>) {
-    data.inflation_pressure = M::c(setup.get("inflation_pressure", 200_000.0).max(1.0));
+    data.inflation_pressure = M::c(
+        setup
+            .get("inflation_pressure", 200_000.0)
+            .max(1.0),
+    );
     data.projected_rib_loads = [M::c(0.0); CACHED_CONTACT_RIBS];
     data.contact_patch_shear_roll = M::c(0.0);
     data.contact_patch_shell_roll = M::c(0.0);
@@ -874,11 +913,9 @@ fn pressure_centre<M: ModelType>(
         data.contact_patch_pressure_centre = zero;
         return;
     }
-    let centre = passage
-        .ribs
-        .iter()
-        .fold(zero, |sum, rib| sum + rib.center * rib.normal_force)
-        / data.f_z;
+    let centre = passage.ribs.iter().fold(zero, |sum, rib| {
+        sum + rib.center * rib.normal_force
+    }) / data.f_z;
     // Convert from tread coordinates to the road plane at hub height h.
     let camber = (M::c(camber_sign) * data.camber) // [rad] wheel camber in the tyre frame
         .max(M::c(-1.0))
@@ -899,24 +936,25 @@ fn midspan_pressures<M: ModelType, C: ContactModel>(
         .copied()
         .enumerate()
         .map(|(i, rib)| {
-            let pressure = passage.resolved_pressure(i, zero).unwrap_or_else(|| { // [Pa] inflation pressure
-                C::panel_pressure::<M>(
-                    rib.mean_contact_pressure(),
-                    M::c(0.5) * rib.length,
-                    zero,
-                    zero,
-                    midspan_factor,
-                    passage.pressure_curvature,
-                )
-            });
+            let pressure = passage
+                .resolved_pressure(i, zero)
+                .unwrap_or_else(|| {
+                    // [Pa] inflation pressure
+                    C::panel_pressure::<M>(
+                        rib.mean_contact_pressure(),
+                        M::c(0.5) * rib.length,
+                        zero,
+                        zero,
+                        midspan_factor,
+                        passage.pressure_curvature,
+                    )
+                });
             (rib, pressure)
         })
         .collect()
 }
 
 mod variants;
-pub use variants::{
-    ConstructionContact, ContactModel, CrownContact, OrmaCrown, OrmaModel, OrmaShell,
-};
+pub use variants::{ConstructionContact, ContactModel, CrownContact, OrmaCrown, OrmaModel, OrmaShell};
 
 pub use self::Orma as ContactPatch;

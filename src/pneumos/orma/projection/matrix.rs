@@ -50,12 +50,7 @@ impl<V: Scalar> RibMatrix<V> {
 
     // The active order defines the leading block; rows beyond it are scratch.
     /// Factor the active submatrix with the supplied diagonal regularisation.
-    pub(super) fn factor_active(
-        &mut self,
-        matrix: &Self,
-        active: &[usize],
-        ridge: V,
-    ) -> Option<()> {
+    pub(super) fn factor_active(&mut self, matrix: &Self, active: &[usize], ridge: V) -> Option<()> {
         for (i, &source_i) in active.iter().enumerate() {
             for (j, &source_j) in active[..=i].iter().enumerate() {
                 let sum = self[i][..j]

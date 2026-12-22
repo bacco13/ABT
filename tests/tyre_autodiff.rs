@@ -136,10 +136,7 @@ fn evaluate<M: ModelType<Scalar = f64>>(x: [M::Value; 8]) -> [M::Value; 11] {
     evaluate_camber::<M>(x, M::c(0.0))
 }
 
-fn evaluate_camber<M: ModelType<Scalar = f64>>(
-    x: [M::Value; 8],
-    camber: M::Value,
-) -> [M::Value; 11] {
+fn evaluate_camber<M: ModelType<Scalar = f64>>(x: [M::Value; 8], camber: M::Value) -> [M::Value; 11] {
     evaluate_patch::<M>(x, camber, false)
 }
 
@@ -222,12 +219,16 @@ fn tyre_local_jacobian_matches_central_differences() {
             for row in 0..active.len() {
                 let automatic = Diff::derivative(active[row], col);
                 let finite_difference = (y_plus[row] - y_minus[row]) / (2.0 * h);
-                let scale = automatic.abs().max(finite_difference.abs()).max(1.0);
+                let scale = automatic
+                    .abs()
+                    .max(finite_difference.abs())
+                    .max(1.0);
                 assert!(automatic.is_finite() && finite_difference.is_finite());
                 assert!(
                     (automatic - finite_difference).abs() <= 3.0e-5 * scale,
                     "case {case}, d({})/d({}): AD={automatic}, finite difference={finite_difference}",
-                    OUTPUT_NAMES[row], INPUT_NAMES[col]
+                    OUTPUT_NAMES[row],
+                    INPUT_NAMES[col]
                 );
             }
         }
@@ -251,8 +252,7 @@ fn tyre_local_jacobian_matches_central_differences() {
         let mut compliance = 1.0 / (circumference * foundation);
         for n in 1..=24 {
             let k = n as f64 / radius;
-            compliance +=
-                2.0 / (circumference * (foundation + tension * k.powi(2) + rigidity * k.powi(4)));
+            compliance += 2.0 / (circumference * (foundation + tension * k.powi(2) + rigidity * k.powi(4)));
         }
         let k_effective = 1.0 / compliance;
         assert!((Diff::derivative(active[8], 4) - k_long).abs() < 1e-6);
@@ -313,10 +313,16 @@ fn multi_rib_camber_derivatives_match_central_differences() {
         for row in 0..active.len() {
             let automatic = Diff::derivative(active[row], 0);
             let finite_difference = (plus[row] - minus[row]) / (2.0 * h);
-            let scale = automatic.abs().max(finite_difference.abs()).max(1.0);
+            let scale = automatic
+                .abs()
+                .max(finite_difference.abs())
+                .max(1.0);
             assert!(automatic.is_finite() && finite_difference.is_finite());
-            assert!((automatic - finite_difference).abs() <= 3.0e-5 * scale,
-                "gamma={gamma}, d({})/dgamma: AD={automatic}, finite difference={finite_difference}", OUTPUT_NAMES[row]);
+            assert!(
+                (automatic - finite_difference).abs() <= 3.0e-5 * scale,
+                "gamma={gamma}, d({})/dgamma: AD={automatic}, finite difference={finite_difference}",
+                OUTPUT_NAMES[row]
+            );
         }
         assert!(Diff::derivative(active[1], 0).abs() > 1.0);
     }
@@ -324,16 +330,7 @@ fn multi_rib_camber_derivatives_match_central_differences() {
 
 #[test]
 fn tensioned_ring_composed_brush_derivatives_match_finite_differences() {
-    let x = [
-        30.0,
-        0.30,
-        30.1 / 0.355,
-        0.022,
-        0.001,
-        -0.003,
-        0.0002,
-        172_369.0,
-    ];
+    let x = [30.0, 0.30, 30.1 / 0.355, 0.022, 0.001, -0.003, 0.0002, 172_369.0];
     let camber = 3.0_f64.to_radians();
     let mut seeded = x.map(Diff::c);
     for (i, value) in seeded.iter_mut().enumerate() {

@@ -61,7 +61,10 @@ impl PneumosModel {
             .strip_prefix("pneumos ")
             .or_else(|| key.strip_prefix("pneumos_"))
             .unwrap_or(&key);
-        if let Some(model) = Self::ALL.into_iter().find(|model| model.selector() == key) {
+        if let Some(model) = Self::ALL
+            .into_iter()
+            .find(|model| model.selector() == key)
+        {
             return Some(model);
         }
         match key {
@@ -103,14 +106,29 @@ mod tests {
             "low_speed",
         ];
         for (model, old_key) in PneumosModel::ALL.into_iter().zip(old_keys) {
-            assert_eq!(PneumosModel::from_selector(model.selector()), Some(model));
-            assert_eq!(PneumosModel::from_selector(model.display_name()), Some(model));
+            assert_eq!(
+                PneumosModel::from_selector(model.selector()),
+                Some(model)
+            );
+            assert_eq!(
+                PneumosModel::from_selector(model.display_name()),
+                Some(model)
+            );
             assert_eq!(PneumosModel::from_selector(old_key), Some(model));
         }
-        assert_eq!(PneumosModel::from_selector("lorenzo"), Some(PneumosModel::Lentus));
-        assert_eq!(PneumosModel::from_selector("pneumos_forma"), Some(PneumosModel::Forma));
+        assert_eq!(
+            PneumosModel::from_selector("lorenzo"),
+            Some(PneumosModel::Lentus)
+        );
+        assert_eq!(
+            PneumosModel::from_selector("pneumos_forma"),
+            Some(PneumosModel::Forma)
+        );
         assert_eq!(PneumosModel::from_selector("limen"), None);
         assert_eq!(PneumosModel::from_selector("lamina"), None);
-        assert_eq!(PneumosModel::from_selector("crown_laminate"), None);
+        assert_eq!(
+            PneumosModel::from_selector("crown_laminate"),
+            None
+        );
     }
 }

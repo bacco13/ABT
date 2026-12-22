@@ -80,13 +80,19 @@ pub(super) fn sample_belt<M: ModelType, S: StructureModel>(
         // Sample both belt fields in the same batches. Repeat the
         // last coordinate to fill a partial SIMD group.
         for first in (0..edge_count).step_by(4) {
-            let positions = lateral( // [m] longitudinal/lateral belt sample positions
+            let positions = lateral(
+                // [m] longitudinal/lateral belt sample positions
                 std::array::from_fn(|i| edge_x((first + i).min(edge_count - 1))),
                 false,
             );
-            moment_positions.extend(positions[..(edge_count - first).min(4)].iter().copied());
+            moment_positions.extend(
+                positions[..(edge_count - first).min(4)]
+                    .iter()
+                    .copied(),
+            );
             if first < midpoint_count {
-                let strains = strain(std::array::from_fn(|i| { // [-] longitudinal belt strain samples
+                let strains = strain(std::array::from_fn(|i| {
+                    // [-] longitudinal belt strain samples
                     midpoint_x((first + i).min(midpoint_count - 1))
                 }));
                 midpoint_motion.extend(
@@ -102,7 +108,8 @@ pub(super) fn sample_belt<M: ModelType, S: StructureModel>(
         midpoint_motion.clear();
         midpoint_motion.extend((0..midpoint_count).map(|i| {
             let x = [midpoint_x(i)]; // [m] longitudinal sample position
-            let slopes = if integrate_lateral { // [-] spatial displacement gradient samples
+            let slopes = if integrate_lateral {
+                // [-] spatial displacement gradient samples
                 [zero; 2]
             } else {
                 lateral(x, true)[0]
@@ -202,7 +209,8 @@ pub(super) fn panel_motion<M: ModelType>(
     } else {
         zero
     };
-    let delta_y = if integrate_lateral { // [m] incremental lateral belt displacement
+    let delta_y = if integrate_lateral {
+        // [m] incremental lateral belt displacement
         step_t * input.lateral_road_velocity + (end_y - start_y)
     } else {
         step_t * (input.lateral_road_velocity - input.rolling_speed * slopes[mirror_side])
@@ -211,10 +219,11 @@ pub(super) fn panel_motion<M: ModelType>(
     // The belt travels from +x to -x in forward rolling. Its
     // spatial displacement contributes -Vr * du/dx to the velocity.
     let axial_strain = strains[mirror_side]; // [-] longitudinal normal strain
-    // TreadSim adds y * omega * (1-epsdrgam) * sin(gamma).
+                                             // TreadSim adds y * omega * (1-epsdrgam) * sin(gamma).
     let belt_velocity_x = // [m/s] longitudinal belt velocity driving the bristle
         input.longitudinal_belt_velocity + input.rolling_speed * axial_strain + camber_velocity; // [m/s] Vbxi including strain and camber
-    let belt_velocity_y = if needs_belt_speed { // [m/s] lateral belt velocity driving the bristle
+    let belt_velocity_y = if needs_belt_speed {
+        // [m/s] lateral belt velocity driving the bristle
         if integrate_lateral {
             delta_y / step_t
         } else {
@@ -225,7 +234,8 @@ pub(super) fn panel_motion<M: ModelType>(
     };
     // Only the speed-sensitive friction law and the appendix's
     // unregularised sliding seed use this magnitude.
-    let belt_speed = if needs_belt_speed { // [m/s] local circumferential material speed
+    let belt_speed = if needs_belt_speed {
+        // [m/s] local circumferential material speed
         magnitude::<M>(belt_velocity_x, belt_velocity_y)
     } else {
         zero

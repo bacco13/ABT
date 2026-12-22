@@ -19,7 +19,10 @@ fn inflation_has_stable_states_and_the_runtime_uses_the_hexic() {
     let mut setup = ConfigurationParser::from_json(INPUT).unwrap();
     let mut volume = 0.0;
     for psi in [20.0, 25.0, 30.0] {
-        setup.set("tyres.fl.inflation_pressure", psi * 6894.757293168);
+        setup.set(
+            "tyres.fl.inflation_pressure",
+            psi * 6894.757293168,
+        );
         let (tyre, bus) = rig::<Fast>(&setup);
         let section = tyre.natural_section().unwrap();
         let d = bus.data().tyres.at(Corner::FrontLeft);
@@ -48,11 +51,13 @@ fn inflation_has_stable_states_and_the_runtime_uses_the_hexic() {
         assert!((tyre.structural.belt_density - 1237.0).abs() < 1e-12);
         assert!((tyre.structural.belt_axial_rigidity() / section.belt_ea - 1.0).abs() < 1e-9);
         let bending_rigidity = tyre.structural.belt_bending_rigidity();
-        let rigidity_factor = setup.get("tyres.fl.construction.belt.bending_rigidity_factor", 1.0);
+        let rigidity_factor = setup.get(
+            "tyres.fl.construction.belt.bending_rigidity_factor",
+            1.0,
+        );
         assert!((bending_rigidity / section.belt_ei - rigidity_factor).abs() < 1e-12);
-        let kw = 0.5
-            * tyre.structural.k_lateral
-            * (tyre.structural.k_lateral / (8.0 * bending_rigidity)).cbrt();
+        let kw =
+            0.5 * tyre.structural.k_lateral * (tyre.structural.k_lateral / (8.0 * bending_rigidity)).cbrt();
         assert!((kw / section.lateral_foundation - 1.0).abs() < 1e-9);
         assert_eq!(d.k_longitudinal, section.longitudinal_stiffness);
         for &[r, y] in &section.inflated[..=section.shoulder_index] {
@@ -93,7 +98,10 @@ fn steady_cornering_stiffness(
 #[test]
 fn full_shell_meets_the_cornering_stiffness_floor_with_or_without_width_warp() {
     let mut setup = ConfigurationParser::from_json(INPUT).unwrap();
-    setup.set("tyres.fl.inflation_pressure", 25.0 * 6_894.757_293_168);
+    setup.set(
+        "tyres.fl.inflation_pressure",
+        25.0 * 6_894.757_293_168,
+    );
     for live in [0.0, 1.0] {
         let mut baseline_gains = [[0.0; 2]; 3];
         setup.set("tyres.fl.use_live_belt_shear", live);
@@ -122,9 +130,7 @@ fn full_shell_meets_the_cornering_stiffness_floor_with_or_without_width_warp() {
                 );
                 let peak = (1000..=12_000)
                     .step_by(250)
-                    .map(|load| {
-                        steady_cornering_stiffness(&mut tyre, &mut bus, speed_kph, f64::from(load))
-                    })
+                    .map(|load| steady_cornering_stiffness(&mut tyre, &mut bus, speed_kph, f64::from(load)))
                     .fold(0.0, f64::max);
                 println!("warp={warp}, live={live}, {speed_kph} km/h: Cfy={cfy:.3}, peak={peak:.3} N/deg");
             }
@@ -138,7 +144,10 @@ fn refined_section_gives_consistent_crown_and_support() {
     let (a, _) = rig::<Fast>(&setup);
     setup.set("tyres.fl.construction.segments", 16.0);
     let (b, _) = rig::<Fast>(&setup);
-    let (a, b) = (a.natural_section().unwrap(), b.natural_section().unwrap());
+    let (a, b) = (
+        a.natural_section().unwrap(),
+        b.natural_section().unwrap(),
+    );
     assert!((a.radius - b.radius).abs() < 0.001);
     assert!((a.belt_width - b.belt_width).abs() < 0.001);
     assert!((a.lateral_foundation / b.lateral_foundation - 1.0).abs() < 0.05);
@@ -150,19 +159,27 @@ fn rotating_meridian_matches_static_limit_and_grows_with_spin() {
     let (tyre, _) = rig::<Fast>(&setup);
     let reference = tyre.natural_section().unwrap();
     let meridian = tyre.contact_meridian(&setup).unwrap();
-    let (stationary, zero) = tyre.rotating_contact_meridian(&setup, 0.0).unwrap();
+    let (stationary, zero) = tyre
+        .rotating_contact_meridian(&setup, 0.0)
+        .unwrap();
     assert_eq!(stationary.inflated, reference.inflated);
     assert_eq!(zero.tangent, meridian.tangent);
 
     let omega = (200.0 / 3.6) / reference.radius;
-    let (rotating, forward) = tyre.rotating_contact_meridian(&setup, omega).unwrap();
-    let (reversing, reverse) = tyre.rotating_contact_meridian(&setup, -omega).unwrap();
+    let (rotating, forward) = tyre
+        .rotating_contact_meridian(&setup, omega)
+        .unwrap();
+    let (reversing, reverse) = tyre
+        .rotating_contact_meridian(&setup, -omega)
+        .unwrap();
     assert!((rotating.radius - stationary.radius) > 1e-4);
     assert!(rotating.hoop_tension > stationary.hoop_tension);
     assert!(rotating.residual < 0.02);
     assert_eq!(rotating.inflated, reversing.inflated);
     assert_eq!(forward.tangent, reverse.tangent);
-    assert!(tyre.rotating_contact_meridian(&setup, f64::NAN).is_err());
+    assert!(tyre
+        .rotating_contact_meridian(&setup, f64::NAN)
+        .is_err());
 }
 
 #[test]
@@ -177,13 +194,20 @@ fn construction_example_has_a_wide_footprint_and_cambered_shoulder_clearance() {
     assert!((d.contact_patch_area * d.inflation_pressure - d.f_z).abs() < 1e-6);
     assert!((ratio - 1.5).abs() < 0.05, "width/length {ratio}");
 
-    bus.data_mut().tyres.at_mut(Corner::FrontLeft).camber = 3.0_f64.to_radians();
+    bus.data_mut()
+        .tyres
+        .at_mut(Corner::FrontLeft)
+        .camber = 3.0_f64.to_radians();
     tyre.contact_patch(&mut bus);
     let d = bus.data().tyres.at(Corner::FrontLeft);
-    let outline = tyre.contact_patch.tensioned_ring_outline::<Fast>(d, 160);
+    let outline = tyre
+        .contact_patch
+        .tensioned_ring_outline::<Fast>(d, 160);
     let edge = tyre.natural_section().unwrap().belt_width / 2.0;
     assert!(!outline.is_empty());
-    assert!(outline.iter().all(|(y, _, _)| y.abs() < edge - 0.001));
+    assert!(outline
+        .iter()
+        .all(|(y, _, _)| y.abs() < edge - 0.001));
 }
 
 #[test]
@@ -216,7 +240,9 @@ fn pressure_taper_redistributes_load_without_changing_the_footprint() {
         let force: f64 = ribs.iter().map(|(rib, _)| rib.normal_force).sum();
         assert!((force - a.f_z).abs() < 1e-8);
         assert!(ribs.iter().all(|(_, pressure)| *pressure > 0.0));
-        assert!(ribs.iter().any(|(_, pressure)| *pressure > old[0].1));
+        assert!(ribs
+            .iter()
+            .any(|(_, pressure)| *pressure > old[0].1));
         assert!(ribs.last().unwrap().1 < old.last().unwrap().1);
         if camber == 0.0 {
             for ((rib, p), (other, q)) in ribs.iter().zip(ribs.iter().rev()) {
@@ -262,7 +288,10 @@ fn runtime_projection_matches_python_rib_loads_and_clears_at_lift_off() {
         let d = bus.data().tyres.at(Corner::FrontLeft);
         let pressures = tyre.contact_patch.midspan_pressure::<Fast>(d);
         assert_eq!(pressures.len(), 8);
-        let loads: Vec<_> = pressures.iter().map(|(rib, _)| rib.normal_force).collect();
+        let loads: Vec<_> = pressures
+            .iter()
+            .map(|(rib, _)| rib.normal_force)
+            .collect();
         assert!((loads.iter().sum::<f64>() - force).abs() < 1e-7);
         assert!(loads.iter().all(|&f| f >= 0.0));
         let error: f64 = loads
@@ -281,7 +310,10 @@ fn runtime_projection_matches_python_rib_loads_and_clears_at_lift_off() {
     bus.data_mut().tyres.at_mut(Corner::FrontLeft).f_z = 0.0;
     tyre.contact_patch(&mut bus);
     let d = bus.data().tyres.at(Corner::FrontLeft);
-    assert!(tyre.contact_patch.midspan_pressure::<Fast>(d).is_empty());
+    assert!(tyre
+        .contact_patch
+        .midspan_pressure::<Fast>(d)
+        .is_empty());
     assert!(d.projected_rib_loads.iter().all(|&f| f == 0.0));
 }
 
@@ -310,7 +342,13 @@ fn load_closed_footprint_matches_static_trial_and_responds_to_belt_speed() {
     let static_area = d.contact_patch_area;
     d.omega = 200.0 / 3.6 / d.r;
     tyre.contact_patch(&mut bus);
-    assert!(bus.data().tyres.at(Corner::FrontLeft).contact_patch_area < static_area);
+    assert!(
+        bus.data()
+            .tyres
+            .at(Corner::FrontLeft)
+            .contact_patch_area
+            < static_area
+    );
 }
 
 #[test]
@@ -340,12 +378,14 @@ fn casing_membrane_keeps_the_pressure_bound_and_geometric_footprint() {
                     assert!((d.projected_rib_loads.iter().sum::<f64>() - force).abs() < 1e-7);
                     if psi == 25.0 && speed == 0.0 && force == 5_000.0 {
                         if camber == 0.0 {
-                            assert!(
-                                (d.contact_patch_width / d.contact_patch_length - 1.5).abs() < 0.05
-                            );
+                            assert!((d.contact_patch_width / d.contact_patch_length - 1.5).abs() < 0.05);
                         } else {
-                            let outline = tyre.contact_patch.tensioned_ring_outline::<Fast>(d, 160);
-                            assert!(outline.iter().all(|(y, _, _)| y.abs() < shoulder - 0.001));
+                            let outline = tyre
+                                .contact_patch
+                                .tensioned_ring_outline::<Fast>(d, 160);
+                            assert!(outline
+                                .iter()
+                                .all(|(y, _, _)| y.abs() < shoulder - 0.001));
                         }
                     }
                 }
@@ -379,7 +419,10 @@ fn camber_spin_work_allows_steady_carcass_balance() {
         let d = &bus.data().tyres.fl;
         assert!(d.f_y * d.v > 0.0);
         assert!(d.omega * d.m_camber_spin > d.f_y * d.v);
-        assert!(report.carcass_residual.iter().all(|r| r.abs() <= 1e-9));
+        assert!(report
+            .carcass_residual
+            .iter()
+            .all(|r| r.abs() <= 1e-9));
         let torque = -d.f_x * d.r_loaded - d.m_rolling - d.m_camber_spin;
         assert!((d.j * d.omega_dot - torque).abs() < 1e-9);
     }
@@ -505,7 +548,9 @@ fn natural_geometry_runtime_derivatives_and_cache() {
         if mode == "membrane" {
             assert!((d.contact_patch_area * d.inflation_pressure - d.f_z).abs() < 1e-3);
         }
-        let outline = tyre.contact_patch.tensioned_ring_outline::<Fast>(d, 500);
+        let outline = tyre
+            .contact_patch
+            .tensioned_ring_outline::<Fast>(d, 500);
         let mut force = 0.0;
         let mut moment = 0.0;
         for panel in outline.windows(2) {
@@ -580,7 +625,10 @@ fn prepared_contact_matches_the_public_stages() {
                     "rows={rows}, speed={speed}"
                 );
                 for i in 0..2 {
-                    assert_eq!(Ad::derivative(got, i), Ad::derivative(expected, i));
+                    assert_eq!(
+                        Ad::derivative(got, i),
+                        Ad::derivative(expected, i)
+                    );
                 }
             }
         }
@@ -631,17 +679,11 @@ fn shear_roll_recentres_a_cambered_patch_and_generates_hub_mx() {
     use pneumos::tyre::TyreEquilibriumSolver;
 
     const CORNER: Corner = Corner::FrontLeft;
-    fn corner_case(
-        tyre: &mut Tyre,
-        bus: &mut Bus<VehicleBus<Fast>>,
-        camber: f64,
-        slip: f64,
-    ) -> [f64; 3] {
+    fn corner_case(tyre: &mut Tyre, bus: &mut Bus<VehicleBus<Fast>>, camber: f64, slip: f64) -> [f64; 3] {
         let speed: f64 = 100.0 / 3.6;
         let d = bus.data_mut().tyres.at_mut(CORNER);
         d.u = speed;
-        d.v = (speed * speed + tyre.structural.standstill_speed.powi(2)).sqrt()
-            * slip.to_radians().tan();
+        d.v = (speed * speed + tyre.structural.standstill_speed.powi(2)).sqrt() * slip.to_radians().tan();
         d.omega = speed / d.r;
         d.r_loaded = d.r - 5000.0 / d.k_z;
         d.camber = camber.to_radians();
@@ -650,7 +692,9 @@ fn shear_roll_recentres_a_cambered_patch_and_generates_hub_mx() {
         tyre.vertical_force(bus);
         tyre.contact_patch(bus);
         tyre.compound(bus);
-        TyreEquilibriumSolver::default().solve(tyre, bus).unwrap();
+        TyreEquilibriumSolver::default()
+            .solve(tyre, bus)
+            .unwrap();
         let d = bus.data().tyres.at(CORNER);
         let ribs = tyre.contact_patch.midspan_pressure::<Fast>(d);
         let force: f64 = ribs.iter().map(|(r, _)| r.normal_force).sum();
@@ -659,9 +703,7 @@ fn shear_roll_recentres_a_cambered_patch_and_generates_hub_mx() {
             .map(|(r, _)| r.center * r.normal_force)
             .sum::<f64>()
             / force;
-        assert!(
-            (force - 5000.0).abs() < 1e-7 && d.f_z / d.contact_patch_area >= d.inflation_pressure
-        );
+        assert!((force - 5000.0).abs() < 1e-7 && d.f_z / d.contact_patch_area >= d.inflation_pressure);
         let moment = d.f_y * d.r_loaded + d.f_z * d.contact_patch_pressure_centre;
         assert!((d.m_x - moment).abs() < 1e-9);
         [d.contact_patch_shear_roll, centre, d.m_x]
@@ -676,9 +718,15 @@ fn shear_roll_recentres_a_cambered_patch_and_generates_hub_mx() {
     assert!(symmetric.iter().all(|v| v.abs() < 1e-9));
     let roll = corner_case(&mut tyre, &mut bus, 2.0, 3.0);
     assert!(roll[0] < 0.0 && roll[2] < 0.0);
-    assert!(roll[1].abs() < base[1].abs() * 0.5, "{roll:?}, {base:?}");
+    assert!(
+        roll[1].abs() < base[1].abs() * 0.5,
+        "{roll:?}, {base:?}"
+    );
     let mirrored = corner_case(&mut tyre, &mut bus, -2.0, -3.0);
-    assert!(roll.iter().zip(mirrored).all(|(a, b)| (a + b).abs() < 1e-7));
+    assert!(roll
+        .iter()
+        .zip(mirrored)
+        .all(|(a, b)| (a + b).abs() < 1e-7));
 
     // With a fixed rim and no shear, the offset normal load still rolls
     // the shell through the clamped-bead meridian.

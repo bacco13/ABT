@@ -40,10 +40,12 @@ impl RelaxationModel {
     /// Resolve the strategy once at parametrisation, independently of geometry.
     pub(super) fn from_setup(setup: &CornerSetup<'_>) -> Self {
         let selector = setup.get_shared_string("relaxation_model", Self::default().selector());
-        Self::from_selector(&selector).unwrap_or_else(|| panic!(
-            "unknown relaxation_model for tyres.{}: {selector}; expected prescribed or stiffness_ratio",
-            setup.corner().name()
-        ))
+        Self::from_selector(&selector).unwrap_or_else(|| {
+            panic!(
+                "unknown relaxation_model for tyres.{}: {selector}; expected prescribed or stiffness_ratio",
+                setup.corner().name()
+            )
+        })
     }
 }
 

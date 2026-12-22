@@ -25,7 +25,10 @@ impl<M: ModelType<Scalar = f64>> Rig<M> {
     ) -> Self {
         let mut setup = ConfigurationParser::from_json(include_str!("../setup_01.json")).unwrap();
         setup.set("tyres.fl.shell_projection_modes", modes);
-        setup.set("tyres.fl.shell_roll_modes", roll_modes.unwrap_or(modes));
+        setup.set(
+            "tyres.fl.shell_roll_modes",
+            roll_modes.unwrap_or(modes),
+        );
         let (load, edge) = tolerance.unwrap_or((1e-14, 1e-13));
         setup.set("tyres.fl.footprint_load_relative_tolerance", load);
         setup.set("tyres.fl.footprint_edge_tolerance_m", edge);
@@ -97,8 +100,7 @@ fn speed_paths_match_finite_differences_at_positive_load() {
         (8.0, Some(10), Some((1e-8, 1e-8)), Some(12.0)),
     ] {
         let mut active = Rig::<Ad>::with_contact_resolution(modes, adaptive, tolerance, roll_modes);
-        let mut passive =
-            Rig::<Fast>::with_contact_resolution(modes, adaptive, tolerance, roll_modes);
+        let mut passive = Rig::<Fast>::with_contact_resolution(modes, adaptive, tolerance, roll_modes);
         for (speed, slip, values) in cases {
             let mut inputs = values.map(Ad::c);
             for (axis, input) in inputs.iter_mut().enumerate() {
@@ -171,7 +173,10 @@ fn cached_nominal_footprint_tracks_changes_in_contact_inputs() {
     let base = [0.018, 0.5, 0.0, 172_000.0];
     let mut cases = Vec::new();
     cases.push((base, 30.0));
-    for (axis, value) in [0.026, 1.2, 0.04, 200_000.0].into_iter().enumerate() {
+    for (axis, value) in [0.026, 1.2, 0.04, 200_000.0]
+        .into_iter()
+        .enumerate()
+    {
         let mut changed = base;
         changed[axis] = value;
         cases.push((changed, 30.0));

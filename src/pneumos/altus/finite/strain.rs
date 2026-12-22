@@ -80,8 +80,7 @@ impl Strip {
         let f0 = self.stretch_s - 1.0;
         let f1 = dot(db, self.direction);
         let f2 = (dot(db, db) - f1 * f1) / (2.0 * self.stretch_s);
-        let df2 =
-            std::array::from_fn::<_, 3, _>(|i| (db[i] - f1 * self.direction[i]) / self.stretch_s);
+        let df2 = std::array::from_fn::<_, 3, _>(|i| (db[i] - f1 * self.direction[i]) / self.stretch_s);
         let mut value = 0.0;
         for (&t, hoop) in GAUSS.iter().zip(&self.gauss) {
             let x: Vec3 = std::array::from_fn(|i| u[0][i] + t * (u[1][i] - u[0][i]));
@@ -125,8 +124,7 @@ impl Strip {
                 };
                 let dg = b_vec[i] * inv_ab - g * a_vec[i] / (length_a * length_a);
                 hoop.inv_radius
-                    * (stress_e * a_vec[i] / length_a - axial + shear * dg
-                        - shear_linear * df1_phi[i])
+                    * (stress_e * a_vec[i] / length_a - axial + shear * dg - shear_linear * df1_phi[i])
             });
             let mut gs = std::array::from_fn::<_, 3, _>(|i| {
                 let dg = a_vec[i] * inv_ab - g * b_vec[i] / (length_b * length_b);
@@ -136,9 +134,7 @@ impl Strip {
                     0.0
                 };
                 self.inv_length
-                    * (stress_f * b_vec[i] / length_b
-                        - linear_f * self.direction[i]
-                        - pre_f * df2[i]
+                    * (stress_f * b_vec[i] / length_b - linear_f * self.direction[i] - pre_f * df2[i]
                         + shear * dg
                         - linear_shear)
             });

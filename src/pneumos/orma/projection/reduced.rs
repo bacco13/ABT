@@ -38,7 +38,7 @@ struct Sample {
 pub(in crate::pneumos::orma) struct ReducedShell {
     samples: [Sample; 2],
     pressure: f64,
-    reference_radius: f64, // [m] reference inflated centre radius
+    reference_radius: f64,     // [m] reference inflated centre radius
     reference_crown: [f64; 3], // [m] reference crown-drop coefficients
     reference_half_width: f64, // [m] reference inflated half-width
     brush_rows: usize,
@@ -110,17 +110,29 @@ impl ReducedShell {
         let n = count * LONGITUDINAL_NODES;
         let mut flexibility = vec![[0.0; 3]; n * n]; // [m/N] projected shell normal flexibility
         for mode in 0..=SHELL_HARMONICS {
-            let kernels =
-                strip_compliance(&meridian, section.pressure, 0.0, first, strip_count, mode)?;
-            let angular: [[f64; 3]; LONGITUDINAL_NODES] =
-                std::array::from_fn(|j| angular_basis(mode, j));
+            let kernels = strip_compliance(
+                &meridian,
+                section.pressure,
+                0.0,
+                first,
+                strip_count,
+                mode,
+            )?;
+            let angular: [[f64; 3]; LONGITUDINAL_NODES] = std::array::from_fn(|j| angular_basis(mode, j));
             for i in 0..count {
                 for j in 0..=i {
                     let mut block = [[0.0; 3]; 3];
-                    for (a, &wi) in weights[i].iter().enumerate().filter(|(_, w)| **w > 0.0) {
-                        for (b, &wj) in weights[j].iter().enumerate().filter(|(_, w)| **w > 0.0) {
-                            for (row, source) in block.iter_mut().zip(kernels[a * strip_count + b])
-                            {
+                    for (a, &wi) in weights[i]
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, w)| **w > 0.0)
+                    {
+                        for (b, &wj) in weights[j]
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, w)| **w > 0.0)
+                        {
+                            for (row, source) in block.iter_mut().zip(kernels[a * strip_count + b]) {
                                 for (item, value) in row.iter_mut().zip(source) {
                                     *item += wi * wj * value;
                                 }
@@ -176,10 +188,9 @@ impl ReducedShell {
         }
         let c = V::from_f64;
         let (s, cos) = (patch.camber_sin, patch.camber_cos);
-        let fraction = ((pressure / c(self.pressure) - c(1.0 - PRESSURE_STEP))
-            / c(2.0 * PRESSURE_STEP))
-        .max(V::ZERO)
-        .min(V::ONE);
+        let fraction = ((pressure / c(self.pressure) - c(1.0 - PRESSURE_STEP)) / c(2.0 * PRESSURE_STEP))
+            .max(V::ZERO)
+            .min(V::ONE);
         let blend = |a: f64, b: f64| c(a) + fraction * c(b - a);
         let [low, high] = &self.samples;
         let count = low.radii.len();
@@ -193,11 +204,8 @@ impl ReducedShell {
             .enumerate()
             .map(|(i, (&lo, &hi))| {
                 let u2 = lateral(i) * lateral(i);
-                let [a, b, d] =
-                    std::array::from_fn(|i| patch.crown[i] - c(self.reference_crown[i]));
-                blend(lo, hi) + patch.radius
-                    - c(self.reference_radius)
-                    - u2 * (a + u2 * (b + u2 * d))
+                let [a, b, d] = std::array::from_fn(|i| patch.crown[i] - c(self.reference_crown[i]));
+                blend(lo, hi) + patch.radius - c(self.reference_radius) - u2 * (a + u2 * (b + u2 * d))
             })
             .collect();
         let gap: Vec<_> = radii // [m] road clearance at the shell nodes
@@ -205,8 +213,7 @@ impl ReducedShell {
             .enumerate()
             .flat_map(|(i, &r)| {
                 let offset = (s + patch.shear_roll) * half_width * lateral(i);
-                (0..LONGITUDINAL_NODES)
-                    .map(move |j| patch.radius + offset - r * cos * c(average_cos(j)))
+                (0..LONGITUDINAL_NODES).map(move |j| patch.radius + offset - r * cos * c(average_cos(j)))
             })
             .collect();
         let n = gap.len();
@@ -214,7 +221,9 @@ impl ReducedShell {
         let weights = [V::ONE - fraction, fraction].map(|f| normal.map(|value| f * value));
         let mut matrix = RibMatrix::zero(n); // [m/N] normal compliance in reduced contact basis
         for (out, (lo, hi)) in matrix.rows_mut().zip(
-            low.flexibility.chunks_exact(n).zip(high.flexibility.chunks_exact(n))
+            low.flexibility
+                .chunks_exact(n)
+                .zip(high.flexibility.chunks_exact(n)),
         ) {
             for (value, (a, b)) in out.iter_mut().zip(lo.iter().zip(hi)) {
                 *value = (0..3).fold(V::ZERO, |sum, i| {
@@ -240,7 +249,9 @@ impl ReducedShell {
                     active
                         .iter()
                         .filter(|&&a| a != j)
-                        .fold(depth - row[k], |d, &a| d - matrix[j][a] * loads[a])
+                        .fold(depth - row[k], |d, &a| {
+                            d - matrix[j][a] * loads[a]
+                        })
                 })
             })
             .collect();

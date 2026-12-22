@@ -4,7 +4,6 @@
 //! Quantities are per unit tread width until integrated across a rib; lengths [m] and the
 //! resulting total normal load [N] are published to Orma.
 
-
 use super::{ContactRib, LateralMesh};
 use crate::bus::CACHED_CONTACT_RIBS;
 use prodeodiff::Scalar;
@@ -40,7 +39,7 @@ pub(super) enum NormalLaw<V> {
         casing: V,   // [Pa/m] distributed normal foundation stiffness
     },
     CltBending {
-        pressure: V, // [Pa] inflation pressure
+        pressure: V,    // [Pa] inflation pressure
         rigidity: V,    // [N m] CLT bending rigidity per width
         edge_length: V, // [m] sqrt(rigidity/tension)
     },
@@ -66,7 +65,7 @@ impl Default for FootprintTolerance {
 
 #[derive(Clone, Copy)]
 pub(super) struct SectionPatch<V> {
-    pub radius: V, // [m] physical radius
+    pub radius: V,     // [m] physical radius
     pub half_width: V, // [m] lateral half-width
     pub crown: [V; 3], // [m] unloaded even crown-drop coefficients
     pub camber_sin: V, // [-] sine of wheel camber
@@ -82,15 +81,15 @@ pub(super) struct SectionPatch<V> {
 
 /// Accepted passive load balance and footprint edges at a trial depth.
 struct LoadAtDepth {
-    load: f64, // [N] integrated normal load
+    load: f64,  // [N] integrated normal load
     slope: f64, // [N/m] derivative of load with respect to depth
-    left: f64, // [m] left edge coordinate
+    left: f64,  // [m] left edge coordinate
     right: f64, // [m] right edge coordinate
 }
 
 struct RibIntegral<V> {
-    area: V, // [m²] integrated contact area
-    load: V, // [N] integrated normal load
+    area: V,        // [m²] integrated contact area
+    load: V,        // [N] integrated normal load
     area_rate: f64, // [m²/m] contact area derivative with respect to indentation
     load_rate: f64, // [N/m] normal force derivative with respect to indentation
 }
@@ -160,10 +159,9 @@ impl<V: Scalar> SectionPatch<V> {
         let sin = self.camber_sin + self.shear_roll; // [-] combined road-gap slope
 
         let clearance = cos * u2 * (c2 + u2 * (c4 + u2 * c6)) + y * sin; // [m] g(y)
-        let slope = cos * u * (c(2.) * c2 + u2 * (c(4.) * c4 + u2 * c(6.) * c6))
-            / self.half_width + sin; // [-] dg/dy
-        let curvature = cos * (c(2.) * c2 + u2 * (c(12.) * c4 + u2 * c(30.) * c6))
-            / (self.half_width * self.half_width); // [1/m] d²g/dy²
+        let slope = cos * u * (c(2.) * c2 + u2 * (c(4.) * c4 + u2 * c(6.) * c6)) / self.half_width + sin; // [-] dg/dy
+        let curvature =
+            cos * (c(2.) * c2 + u2 * (c(12.) * c4 + u2 * c(30.) * c6)) / (self.half_width * self.half_width); // [1/m] d²g/dy²
 
         (clearance, slope, curvature)
     }
@@ -227,7 +225,9 @@ impl<V: Scalar> SectionPatch<V> {
         if !self.project_road_area || eps <= V::ZERO {
             return (depth, V::ONE);
         }
-        let drop = self.crown_terms(V::from_f64(side) * self.half_width).0;
+        let drop = self
+            .crown_terms(V::from_f64(side) * self.half_width)
+            .0;
         let delta = depth - drop;
         if delta <= -eps {
             return (depth, V::ONE);
@@ -262,7 +262,14 @@ impl<V: Scalar> SectionPatch<V> {
             let from = centre * side;
             let to = primal.half_width;
             let residual = |y| gap(y * side);
-            let guess = bracketed_zero(from, to, residual(from), residual(to), residual, 1e-12);
+            let guess = bracketed_zero(
+                from,
+                to,
+                residual(from),
+                residual(to),
+                residual,
+                1e-12,
+            );
             let mut mid = V::from_f64(side * guess);
             for _ in 0..self.newton_corrections() {
                 let (gap, slope, _) = self.crown_terms(mid);
@@ -419,7 +426,8 @@ impl<V: Scalar> SectionPatch<V> {
             // An exposed shoulder is fixed, while a free edge moves by
             // dh / g'(y) when depth changes.
             let active_centre = self.centre_from_primal(centre);
-            let centre = if keep_accepted_root { // [m] centreline contact location
+            let centre = if keep_accepted_root {
+                // [m] centreline contact location
                 c(centre) + (active_centre - c(active_centre.to_f64()))
             } else {
                 active_centre
@@ -446,8 +454,11 @@ impl<V: Scalar> SectionPatch<V> {
             let (depth, left, right, ribs) = if passive {
                 // The load and slope were already evaluated at the root.
                 let dh = (force - V::from_f64(balance.load)) / V::from_f64(balance.slope);
-                let (depth, left, right) =
-                    (h + dh, left + dh * left_rate, right + dh * right_rate);
+                let (depth, left, right) = (
+                    h + dh,
+                    left + dh * left_rate,
+                    right + dh * right_rate,
+                );
                 let ribs = self.ribs_at_bounds(depth, force, count, centre, left, right);
                 (depth, left, right, ribs)
             } else if self.pressure_taper == 0.0 {
@@ -459,12 +470,19 @@ impl<V: Scalar> SectionPatch<V> {
                     count,
                     balance.slope,
                 );
-                (h + dh, left + dh * left_rate, right + dh * right_rate, ribs)
+                (
+                    h + dh,
+                    left + dh * left_rate,
+                    right + dh * right_rate,
+                    ribs,
+                )
             } else {
-                let dh = (force - self.load_in_bounds(h, left, right, count))
-                    / V::from_f64(balance.slope);
-                let (depth, left, right) =
-                    (h + dh, left + dh * left_rate, right + dh * right_rate);
+                let dh = (force - self.load_in_bounds(h, left, right, count)) / V::from_f64(balance.slope);
+                let (depth, left, right) = (
+                    h + dh,
+                    left + dh * left_rate,
+                    right + dh * right_rate,
+                );
                 let ribs = self.ribs_at_bounds(depth, force, count, centre, left, right);
                 (depth, left, right, ribs)
             };
@@ -536,8 +554,7 @@ impl<V: Scalar> SectionPatch<V> {
                 let dl = chord.to_f64() * dd / (2.0 * indent.to_f64());
                 let da = dl * measure + chord.to_f64() * dmeasure;
                 value.area_rate += weight * da;
-                value.load_rate +=
-                    weight * (line_rate.to_f64() * dd * measure + line.to_f64() * dmeasure);
+                value.load_rate += weight * (line_rate.to_f64() * dd * measure + line.to_f64() * dmeasure);
             }
             value.area = value.area * half;
             value.load = value.load * half;
@@ -734,7 +751,9 @@ impl<V: Scalar> SectionPatch<V> {
         let left = first.center - c(0.5) * first.width;
         let right = last.center + c(0.5) * last.width;
         let span = right - left;
-        let area = uniform.iter().fold(V::ZERO, |sum, rib| sum + rib.area()); // [m²] integrated contact area
+        let area = uniform
+            .iter()
+            .fold(V::ZERO, |sum, rib| sum + rib.area()); // [m²] integrated contact area
         let peak = self.peak_length_for_taper(depth, self.centre());
         let ribs = (0..mesh.count())
             .map(|i| {
@@ -752,7 +771,9 @@ impl<V: Scalar> SectionPatch<V> {
             })
             .collect();
         let mut ribs = normalized_ribs(ribs, force);
-        let new_area = ribs.iter().fold(V::ZERO, |sum, rib| sum + rib.area());
+        let new_area = ribs
+            .iter()
+            .fold(V::ZERO, |sum, rib| sum + rib.area());
         if new_area > V::ZERO {
             let scale = area / new_area;
             for rib in &mut ribs {
@@ -807,7 +828,9 @@ impl<V: Scalar> SectionPatch<V> {
 
 /// Redistribute integrated rib loads to conserve the imposed normal force.
 fn normalized_ribs<V: Scalar>(mut ribs: Vec<ContactRib<V>>, force: V) -> Vec<ContactRib<V>> {
-    let sum = ribs.iter().fold(V::ZERO, |f, rib| f + rib.normal_force);
+    let sum = ribs
+        .iter()
+        .fold(V::ZERO, |f, rib| f + rib.normal_force);
     if !sum.is_finite() || sum <= V::ZERO {
         return Vec::new();
     }

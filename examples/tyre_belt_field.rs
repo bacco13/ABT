@@ -86,10 +86,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         if (d.f_z - LOAD).abs() > 1e-6 || d.f_x.abs() > 1e-5 {
             return Err("equilibrium failed to meet requested loads".into());
         }
-        let outline = rig.tyre.contact_patch.tensioned_ring_outline::<Fast>(d, 96);
+        let outline = rig
+            .tyre
+            .contact_patch
+            .tensioned_ring_outline::<Fast>(d, 96);
         let forces = [d.f_x, d.f_y, d.f_z, d.m_z];
         let prepared = rig.tyre.structural.prepare::<Fast>(d);
-        let belt = rig.tyre.structural.profile::<Fast>(d, CORNER, prepared);
+        let belt = rig
+            .tyre
+            .structural
+            .profile::<Fast>(d, CORNER, prepared);
         for (y, chord, _) in outline {
             for i in 0..=96 {
                 let x = (f64::from(i) / 96.0 - 0.5) * chord;

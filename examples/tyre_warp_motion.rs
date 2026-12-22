@@ -35,10 +35,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         TyreEquilibriumSolver::default().solve(&mut tyre, &mut bus)?;
         let d = bus.data().tyres.at(CORNER);
         let structure = &tyre.structural;
-        let reference = tyre.natural_section().expect("construction example");
+        let reference = tyre
+            .natural_section()
+            .expect("construction example");
         let pneumatic = reference.hoop_tension / reference.pressure * d.inflation_pressure;
-        let mass_per_length =
-            structure.belt_density * structure.belt_width * structure.belt_thickness;
+        let mass_per_length = structure.belt_density * structure.belt_width * structure.belt_thickness;
         let belt_speed = d.omega * d.r;
         let half_length = d.contact_patch_length * 0.5;
         let half_width = structure.belt_width * 0.5;

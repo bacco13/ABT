@@ -41,7 +41,7 @@ pub(super) struct BeltMotion<V> {
 
 #[derive(Debug)]
 pub(super) struct HeatSources {
-    pub friction_to_tyre: f64, // [-] fraction of interface friction entering rubber
+    pub friction_to_tyre: f64,  // [-] fraction of interface friction entering rubber
     pub belt_loss_tangent: f64, // [-] belt/carcass loss tangent
 }
 
@@ -70,8 +70,7 @@ impl HeatSources {
                 + motion.lateral_force * motion.lateral_deflection
                 + motion.yaw_stiffness * motion.yaw_deflection * motion.yaw_deflection); // [J] elastic energy in translational and yaw carcass states
         let radius = motion.radius.max(V::from_f64(1e-6)); // [m] physical radius
-        let flattening_energy =
-            V::from_f64(0.5 * radial_rigidity) * motion.chord_length / (radius * radius); // [J] radial belt flattening energy
+        let flattening_energy = V::from_f64(0.5 * radial_rigidity) * motion.chord_length / (radius * radius); // [J] radial belt flattening energy
         let power = V::from_f64(self.belt_loss_tangent)
             * motion.angular_speed.abs()
             * (structural_energy + flattening_energy).max(V::ZERO);

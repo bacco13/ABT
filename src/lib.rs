@@ -12,7 +12,7 @@ pub mod lentus;
 pub mod principia;
 pub mod world;
 
-pub use self::{lentus as tyre_low_speed, principia as tyre_simple, pneumos as tyre};
+pub use self::{lentus as tyre_low_speed, pneumos as tyre, principia as tyre_simple};
 pub use bus::{Corner, VehicleBus};
 pub use fabrica::ConfigurationParser;
 pub use pneumos::PneumosModel;

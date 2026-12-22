@@ -58,7 +58,9 @@ impl TyreEquilibriumSolver {
         bus: &mut Bus<VehicleBus<Fast>>,
     ) -> Result<EquilibriumReport, EquilibriumError> {
         if !self.carcass_tolerance.is_finite() || self.carcass_tolerance <= 0.0 {
-            return Err(EquilibriumError("invalid carcass tolerance".into()));
+            return Err(EquilibriumError(
+                "invalid carcass tolerance".into(),
+            ));
         }
         tyre.stiffness(bus);
         let d = bus.data().tyres.at(tyre.corner());
@@ -66,7 +68,9 @@ impl TyreEquilibriumSolver {
             .iter()
             .all(|x| x.is_finite() && *x > 0.0)
         {
-            return Err(EquilibriumError("invalid carcass stiffness".into()));
+            return Err(EquilibriumError(
+                "invalid carcass stiffness".into(),
+            ));
         }
         let initial = [d.dx, d.dy, d.dtheta]; // [m, m, rad] initial guess
         let lat_scale = (d.mu_static * d.f_z / d.k_lateral_effective).abs(); // [m] Lateral deflection at the friction load scale
@@ -128,7 +132,9 @@ impl TyreEquilibriumSolver {
                 }
             }
             let (next_state, next_residual) = accepted.ok_or_else(|| {
-                EquilibriumError(format!("Broyden line search failed at residual {norm:.3e}"))
+                EquilibriumError(format!(
+                    "Broyden line search failed at residual {norm:.3e}"
+                ))
             })?;
             let step = std::array::from_fn::<_, 3, _>(|i| next_state[i] - state[i]);
             let change = std::array::from_fn::<_, 3, _>(|i| next_residual[i] - residual[i]);
@@ -163,7 +169,9 @@ impl TyreEquilibriumSolver {
         state: [f64; 3],
     ) -> Result<[f64; 3], EquilibriumError> {
         if !state.iter().all(|x| x.is_finite()) {
-            return Err(EquilibriumError("non-finite carcass state".into()));
+            return Err(EquilibriumError(
+                "non-finite carcass state".into(),
+            ));
         }
         let d = bus.data_mut().tyres.at_mut(tyre.corner());
         (d.dx, d.dy, d.dtheta) = (state[0], state[1], state[2]);
@@ -176,7 +184,9 @@ impl TyreEquilibriumSolver {
             d.dtheta - d.m_z_yaw_brush / d.k_torsional,
         ];
         if !result.iter().all(|x| x.is_finite()) {
-            return Err(EquilibriumError("non-finite force balance".into()));
+            return Err(EquilibriumError(
+                "non-finite force balance".into(),
+            ));
         }
         Ok(result)
     }
@@ -216,11 +226,7 @@ impl TyreEquilibriumSolver {
             iterations,
             carcass_residual,
             carcass_derivatives: [d.dx_dot, d.dy_dot, d.dtheta_dot],
-            force_error: [
-                d.f_x - d.f_x_brush,
-                d.f_y - d.f_y_brush,
-                d.m_z - d.m_z_brush,
-            ],
+            force_error: [d.f_x - d.f_x_brush, d.f_y - d.f_y_brush, d.m_z - d.m_z_brush],
         }
     }
 }
@@ -251,7 +257,11 @@ fn solve_3x3(mut a: [[f64; 3]; 3], mut b: [f64; 3]) -> Option<[f64; 3]> {
     }
     let mut x = [0.0; 3];
     for row in (0..3).rev() {
-        x[row] = (b[row] - ((row + 1)..3).map(|j| a[row][j] * x[j]).sum::<f64>()) / a[row][row];
+        x[row] = (b[row]
+            - ((row + 1)..3)
+                .map(|j| a[row][j] * x[j])
+                .sum::<f64>())
+            / a[row][row];
     }
     x.iter().all(|v| v.is_finite()).then_some(x)
 }

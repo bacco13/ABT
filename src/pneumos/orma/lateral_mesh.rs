@@ -25,15 +25,17 @@ impl LateralMesh {
             "rib_shoulder_refinement must be in [0, 1]"
         );
         let mut edges = vec![0.0; count + 1]; // [-] normalized lateral mesh edges
-        // Construct mirrored pairs to avoid numerical asymmetry.
+                                              // Construct mirrored pairs to avoid numerical asymmetry.
         for i in 0..=count / 2 {
             let t = i as f64 / count as f64; // [-] normalized mesh coordinate
-            let f = (1.0 - refinement) * t
-                + 0.5 * refinement * (1.0 - (std::f64::consts::PI * t).cos());
+            let f = (1.0 - refinement) * t + 0.5 * refinement * (1.0 - (std::f64::consts::PI * t).cos());
             edges[i] = f;
             edges[count - i] = 1.0 - f;
         }
-        let widths: Vec<_> = edges.windows(2).map(|edge| edge[1] - edge[0]).collect(); // [-] normalized widths of lateral cells
+        let widths: Vec<_> = edges
+            .windows(2)
+            .map(|edge| edge[1] - edge[0])
+            .collect(); // [-] normalized widths of lateral cells
         let hats = widths // [-] normalized hat basis weights
             .iter()
             .enumerate()
@@ -128,7 +130,10 @@ mod tests {
             let area = |j: Option<usize>| j.map_or(w / 2.0, |j| (w + widths[j]) / 4.0);
             let mass = area(i.checked_sub(1)) + area((i + 1 < widths.len()).then_some(i + 1));
             for (offset, weight) in mesh.hat(i).into_iter().enumerate() {
-                if let Some(j) = (i + offset).checked_sub(1).filter(|&j| j < widths.len()) {
+                if let Some(j) = (i + offset)
+                    .checked_sub(1)
+                    .filter(|&j| j < widths.len())
+                {
                     result[j] += mass * weight;
                 }
             }

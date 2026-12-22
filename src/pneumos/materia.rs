@@ -37,12 +37,12 @@ pub struct Materia {
     /// Materia thickness in metres.
     pub thickness: f64, // [m] tread compound thickness
     pub mu_static: f64,                       // [-] static friction coefficient
-    pub friction_pressure_sensitivity: f64, // [1/Pa] fractional mu0 reduction per pressure increase
+    pub friction_pressure_sensitivity: f64,   // [1/Pa] fractional mu0 reduction per pressure increase
     pub friction_contact_pressure_slope: f64, // [mu/Pa] absolute slope against local road pressure
-    pub reference_inflation_pressure: f64,  // [Pa] reference pressure for mu0
-    pub friction_speed_coefficient: f64,    // [s/m] decrease of friction with slip speed
-    pub friction_flash_distance: f64,       // [m] e-fold distance of tread-tip sliding
-    pub friction_hot_ratio: f64,            // [-] hot friction divided by cold friction
+    pub reference_inflation_pressure: f64,    // [Pa] reference pressure for mu0
+    pub friction_speed_coefficient: f64,      // [s/m] decrease of friction with slip speed
+    pub friction_flash_distance: f64,         // [m] e-fold distance of tread-tip sliding
+    pub friction_hot_ratio: f64,              // [-] hot friction divided by cold friction
     pub persson_thermal_coupling: bool,
     /// Thermal cold-to-hot grip fit, used only by the coupled Persson law.
     pub persson: PerssonThermalCalibration,
@@ -120,8 +120,7 @@ impl Default for RubberThermalResponse {
     fn default() -> Self {
         Self {
             optimum: CELSIUS_ZERO_K + DEFAULT_RUBBER_TEMPERATURE_C,
-            friction_decay: -(1.0 - DEFAULT_FRICTION_LOSS_AT_15K).ln()
-                / FRICTION_LOSS_INTERVAL_K.powi(2),
+            friction_decay: -(1.0 - DEFAULT_FRICTION_LOSS_AT_15K).ln() / FRICTION_LOSS_INTERVAL_K.powi(2),
             reference: CELSIUS_ZERO_K + DEFAULT_RUBBER_TEMPERATURE_C,
             reference_frequency: 100.0,
             relaxed_ratio: 0.80,
@@ -170,7 +169,10 @@ impl RubberThermalResponse {
                 )
                 .clamp(1e-6, 1.0),
             shift_temperature: setup
-                .get("thermal.rubber.maxwell_shift_k", defaults.shift_temperature)
+                .get(
+                    "thermal.rubber.maxwell_shift_k",
+                    defaults.shift_temperature,
+                )
                 .max(1e-6),
             compression_ratio: setup
                 .get(
@@ -262,7 +264,10 @@ impl Materia {
                 )
                 .max(0.0),
             friction_flash_distance: setup
-                .get("friction_flash_distance", defaults.friction_flash_distance)
+                .get(
+                    "friction_flash_distance",
+                    defaults.friction_flash_distance,
+                )
                 .max(1e-9),
             friction_hot_ratio: setup
                 .get("friction_hot_ratio", defaults.friction_hot_ratio)
@@ -274,11 +279,7 @@ impl Materia {
     }
 
     /// Read tread geometry, nominal grip, viscoelastic and friction law parameters.
-    pub(crate) fn parametrise<M: ModelType>(
-        &mut self,
-        data: &mut TyreData<M>,
-        setup: &CornerSetup<'_>,
-    ) {
+    pub(crate) fn parametrise<M: ModelType>(&mut self, data: &mut TyreData<M>, setup: &CornerSetup<'_>) {
         *self = Self::from_setup(setup);
         data.compound_shear_modulus = M::c(self.shear_modulus);
         data.compound_thickness = M::c(self.thickness);
@@ -316,13 +317,14 @@ impl Materia {
     pub(crate) fn persson_hot_factor<M: ModelType>(&self, temperature: M::Value) -> M::Value {
         let shift = self.persson.hot_temperature_shift; // [K] temperature difference between hot and cold optima
         let hot_peak = self.persson.hot_peak_ratio; // [-] hot peak relative to cold peak
-        // Preserve the ordering constraint even for an unusually narrow cold curve.
+                                                    // Preserve the ordering constraint even for an unusually narrow cold curve.
         let decay = self.thermal.friction_decay.min(MAX_PERSSON_DECAY); // [1/K²] bounded cold Gaussian temperature decay
         let ratio_at_peak = hot_peak * (decay * shift * shift).exp(); // [-] hot/cold ratio at the shifted peak temperature
         let log_odds = (ratio_at_peak / (1.0 - ratio_at_peak)).ln(); // [-] logit of the ratio at the shifted peak
         let slope = 2.0 * decay * shift / (1.0 - ratio_at_peak); // [1/K] logit derivative at the shifted peak
         let delta = temperature - M::c(self.thermal.optimum + shift); // [K] temperature relative to shifted hot optimum
-        let curvature = if delta < M::c(0.0) { // [1/K²] logit curvature coefficient
+        let curvature = if delta < M::c(0.0) {
+            // [1/K²] logit curvature coefficient
             PERSSON_LOGIT_CURVATURE_COLD * decay
         } else {
             PERSSON_LOGIT_CURVATURE_HOT * decay
@@ -336,8 +338,7 @@ impl Materia {
     /// T and T_opt [K], a and a_max [1/K²].
     pub(crate) fn persson_cold_factor<M: ModelType>(&self, temperature: M::Value) -> M::Value {
         let difference = temperature - M::c(self.thermal.optimum); // [K] temperature relative to the cold grip optimum
-        (-(M::c(self.thermal.friction_decay.min(MAX_PERSSON_DECAY)) * difference * difference))
-            .exp()
+        (-(M::c(self.thermal.friction_decay.min(MAX_PERSSON_DECAY)) * difference * difference)).exp()
     }
 
     /// Exact step of the distance-domain relaxation toward the hot grip.
@@ -348,8 +349,8 @@ impl Materia {
     /// cancellation for small ds/r0. No relaxation occurs in full adhesion.
     pub(crate) fn advance_persson<M: ModelType>(
         &self,
-        grip: M::Value, // [-] global grip multiplier or normalized grip state
-        sliding_distance: M::Value, // [m] accumulated local sliding distance
+        grip: M::Value,                 // [-] global grip multiplier or normalized grip state
+        sliding_distance: M::Value,     // [m] accumulated local sliding distance
         midpoint_temperature: M::Value, // [K] surface temperature at midpoint
     ) -> M::Value {
         let weight = -(-sliding_distance * M::c(self.friction_flash_distance.recip())).exp_m1(); // [-] exact distance-domain relaxation fraction
@@ -373,9 +374,8 @@ impl Materia {
         let reference = &self.thermal;
         let log_shift = ((M::c(reference.reference) - bulk) / M::c(reference.shift_temperature))
             .clamp(M::c(-40.0), M::c(40.0)); // [-] log of temperature shift factor
-        let reduced_frequency =
-            frequency.abs() / M::c(reference.reference_frequency) * log_shift.exp(); // [-] omega*tau
-                                                                                     // [-] Real and imaginary parts of the Maxwell branch response.
+        let reduced_frequency = frequency.abs() / M::c(reference.reference_frequency) * log_shift.exp(); // [-] omega*tau
+                                                                                                         // [-] Real and imaginary parts of the Maxwell branch response.
         let (storage_fraction, loss_fraction) = if reduced_frequency > M::c(1.0) {
             let inverse = M::c(1.0) / reduced_frequency; // [-] avoids squaring large reduced frequencies
             let response = M::c(1.0) + inverse * inverse; // [-] denominator of the dimensionless Maxwell response
@@ -409,8 +409,7 @@ impl Materia {
             return reference_mu;
         }
         let factor = M::c(1.0)
-            - M::c(self.friction_pressure_sensitivity)
-                * (pressure - M::c(self.reference_inflation_pressure)); // [-] friction scale
+            - M::c(self.friction_pressure_sensitivity) * (pressure - M::c(self.reference_inflation_pressure)); // [-] friction scale
         reference_mu * factor.max(M::c(0.0))
     }
 
@@ -438,7 +437,7 @@ impl Materia {
     pub(crate) fn contact_pressure_friction<M: ModelType>(
         &self,
         cold_friction: M::Value, // [-] cold local friction coefficient
-        pressure: M::Value, // [Pa] inflation or road contact pressure as supplied
+        pressure: M::Value,      // [Pa] inflation or road contact pressure as supplied
     ) -> M::Value {
         if self.friction_contact_pressure_slope == 0.0 {
             return cold_friction;
@@ -480,7 +479,10 @@ mod persson_tests {
         };
         let parsed = Materia::from_setup(&setup);
         assert_eq!(parsed.mu_static, (1.5 + 1.6) * 0.5);
-        assert_eq!(parsed.shear_modulus, Materia::default().shear_modulus);
+        assert_eq!(
+            parsed.shear_modulus,
+            Materia::default().shear_modulus
+        );
         assert_eq!(
             parsed.thermal.friction_decay,
             RubberThermalResponse::default().friction_decay
@@ -495,7 +497,10 @@ mod persson_tests {
             "tyres.fl.thermal.rubber.persson_hot_temperature_shift_k",
             12.0,
         );
-        parser.set("tyres.fl.thermal.rubber.persson_hot_peak_ratio", 0.65);
+        parser.set(
+            "tyres.fl.thermal.rubber.persson_hot_peak_ratio",
+            0.65,
+        );
         let setup = CornerSetup {
             parser: &parser,
             corner,

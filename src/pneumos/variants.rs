@@ -5,8 +5,8 @@
 //! the parent module for evaluation order and bus ownership.
 
 use super::{
-    AltusConfigured, AltusModel, AltusSpring, CornerSetup, CrownTiber, NaturalConstruction,
-    NaturalSection, Orma, OrmaCrown, OrmaModel, OrmaShell, Tiber, TiberLumped, TiberModel, TiberRing,
+    AltusConfigured, AltusModel, AltusSpring, CornerSetup, CrownTiber, NaturalConstruction, NaturalSection,
+    Orma, OrmaCrown, OrmaModel, OrmaShell, Tiber, TiberLumped, TiberModel, TiberRing,
 };
 use crate::bus::TyreData;
 use fabrica::ModelType;
@@ -148,13 +148,17 @@ fn initialise_construction<M: ModelType>(
     if non_tyre_inertia >= 0.0 {
         data.j = M::c(non_tyre_inertia + section.tyre_spin_inertia);
     }
-    let shear_meridian =
-        (require_shell || setup.get("use_laminate_shear", 1.0) >= 0.5).then(|| {
-            construction
-                .contact_meridian(&section)
-                .expect("could not initialise the belt shear meridian")
-        });
-    structure.use_natural_section(&section, &construction, setup, shear_meridian.as_ref());
+    let shear_meridian = (require_shell || setup.get("use_laminate_shear", 1.0) >= 0.5).then(|| {
+        construction
+            .contact_meridian(&section)
+            .expect("could not initialise the belt shear meridian")
+    });
+    structure.use_natural_section(
+        &section,
+        &construction,
+        setup,
+        shear_meridian.as_ref(),
+    );
     contact.parametrise::<M>(
         data,
         setup,
@@ -165,8 +169,8 @@ fn initialise_construction<M: ModelType>(
     section
 }
 
-pub use self::Corona as CrownLumped;
 pub use self::Arcus as NakajimaRing;
+pub use self::Configured as Legacy;
+pub use self::Corona as CrownLumped;
 pub use self::Forma as NaturalShape;
 pub use self::PneumosVariant as TyreVariant;
-pub use self::Configured as Legacy;

@@ -2,11 +2,16 @@
 //! Resolves setup defaults, derives belt stiffness, and precomputes modal responses.
 //! Runtime stiffness, force memory and deformation remain in the other Tiber modules.
 
-use super::{fourier, passage, LaminateShear, RelaxationModel, Tiber};
 use super::fourier::{LiveShear, ShearCoefficients, WidthShear};
 use super::longitudinal::LongitudinalCompliance;
+use super::{fourier, passage, LaminateShear, RelaxationModel, Tiber};
 use crate::bus::TyreData;
-use crate::pneumos::{natural::ContactMeridian, orma, parameters::{DEFAULT_FRONT_BELT_WIDTH, DEFAULT_REAR_BELT_WIDTH}, CornerSetup, NaturalConstruction, NaturalSection};
+use crate::pneumos::{
+    natural::ContactMeridian,
+    orma,
+    parameters::{DEFAULT_FRONT_BELT_WIDTH, DEFAULT_REAR_BELT_WIDTH},
+    CornerSetup, NaturalConstruction, NaturalSection,
+};
 use fabrica::ModelType;
 
 /// Setup-less Tiber has 0.5 m lengths for standalone examples. Historical
@@ -16,11 +21,7 @@ const LEGACY_SETUP_RELAXATION: [f64; 3] = [0.30, 0.25, 0.20];
 
 impl Tiber {
     /// Read carcass stiffness, belt geometry/material, spin-slip factors and relaxation parameters.
-    pub(crate) fn parametrise<M: ModelType>(
-        &mut self,
-        d: &mut TyreData<M>,
-        setup: &CornerSetup<'_>,
-    ) {
+    pub(crate) fn parametrise<M: ModelType>(&mut self, d: &mut TyreData<M>, setup: &CornerSetup<'_>) {
         passage::initialise();
         let defaults = Self::default();
         self.natural_tension_per_pa = None;
@@ -29,7 +30,9 @@ impl Tiber {
         self.lateral_stiffness_scale = setup.modifier("k_lat");
         self.torsional_stiffness_scale = setup.modifier("k_tors");
         self.bending_compliance_scale = 1.0 / setup.modifier("k_bend");
-        self.k_lateral = setup.get("k_lateral", defaults.k_lateral).max(1.0e-9); // [N/m] lateral stiffness
+        self.k_lateral = setup
+            .get("k_lateral", defaults.k_lateral)
+            .max(1.0e-9); // [N/m] lateral stiffness
         self.k_longitudinal = setup
             .get("k_longitudinal", defaults.k_longitudinal)
             .max(1.0e-9); // [N/m] longitudinal stiffness
@@ -60,7 +63,9 @@ impl Tiber {
         }; // [m] axle width
         self.belt_width = setup.get("belt_width", default_width).max(1.0e-9); // [m] belt width
         self.belt_e = setup.get("belt_E", defaults.belt_e).max(1.0e-9); // [Pa] belt modulus
-        self.belt_density = setup.get("belt_density", defaults.belt_density).max(0.0); // [kg/m^3] effective belt density
+        self.belt_density = setup
+            .get("belt_density", defaults.belt_density)
+            .max(0.0); // [kg/m^3] effective belt density
         self.belt_axial_stiffness_factor = setup
             .get(
                 "belt_axial_stiffness_factor",
@@ -75,11 +80,16 @@ impl Tiber {
             f64::from(defaults.use_longitudinal_belt_foundation),
         ) >= 0.5;
         self.ply_steer_angle = setup.get("ply_steer_angle", defaults.ply_steer_angle); // [rad] ply steer
-        self.conicity_camber_angle =
-            setup.get("conicity_camber_angle", defaults.conicity_camber_angle); // [rad] conicity
+        self.conicity_camber_angle = setup.get(
+            "conicity_camber_angle",
+            defaults.conicity_camber_angle,
+        ); // [rad] conicity
         self.camber_radius_reduction = setup.get(
             "eps_gamma_x",
-            setup.get("camber_radius_reduction", defaults.camber_radius_reduction),
+            setup.get(
+                "camber_radius_reduction",
+                defaults.camber_radius_reduction,
+            ),
         );
         self.camber_curvature_reduction = setup.get(
             "eps_gamma_y",
@@ -100,7 +110,8 @@ impl Tiber {
             "longitudinal_force_yaw_arm_reduction",
             defaults.longitudinal_force_yaw_arm_reduction,
         ); // [-] epsyprime
-        self.lateral_offset = setup.get("lateral_offset", defaults.lateral_offset); // [m] y0
+        self.lateral_offset = setup.get("lateral_offset", defaults.lateral_offset);
+        // [m] y0
     }
 
     /// Read the relaxation strategy, length scales [m] and standstill speed [m/s].
@@ -115,13 +126,22 @@ impl Tiber {
             "relaxation_minimum_length must be positive and finite [m]"
         );
         self.relaxation_length_lateral = setup
-            .get("relaxation_length_lateral", LEGACY_SETUP_RELAXATION[0])
+            .get(
+                "relaxation_length_lateral",
+                LEGACY_SETUP_RELAXATION[0],
+            )
             .max(1.0e-9); // [m] lateral relaxation
         self.relaxation_length_longitudinal = setup
-            .get("relaxation_length_longitudinal", LEGACY_SETUP_RELAXATION[1])
+            .get(
+                "relaxation_length_longitudinal",
+                LEGACY_SETUP_RELAXATION[1],
+            )
             .max(1.0e-9); // [m] longitudinal relaxation
         self.relaxation_length_torsional = setup
-            .get("relaxation_length_torsional", LEGACY_SETUP_RELAXATION[2])
+            .get(
+                "relaxation_length_torsional",
+                LEGACY_SETUP_RELAXATION[2],
+            )
             .max(1.0e-9); // [m] yaw relaxation
         self.standstill_speed = setup
             .get("standstill_speed", defaults.standstill_speed)
@@ -162,8 +182,7 @@ impl Tiber {
         // Invert the existing infinite-beam conversion solely to pass the
         // condensed foundation to exactly the same periodic ring operator.
         let rigidity = self.belt_bending_rigidity();
-        self.k_lateral =
-            8.0 * rigidity * (section.lateral_foundation / (4.0 * rigidity)).powf(0.75);
+        self.k_lateral = 8.0 * rigidity * (section.lateral_foundation / (4.0 * rigidity)).powf(0.75);
         self.k_lateral_pressure_slope = 0.0;
         self.natural_tension_per_pa = Some(section.hoop_tension / section.pressure);
         let use_longitudinal_shell = match setup
@@ -179,21 +198,19 @@ impl Tiber {
             "fourier_shell longitudinal stiffness requires the laminate shell"
         );
         if let Some(meridian) = meridian {
-            let project = |section: &NaturalSection,
-                           meridian: &ContactMeridian,
-                           width_modes,
-                           longitudinal_modes| {
-                let response = orma::belt_shear_compliance(
-                    meridian,
-                    section.pressure,
-                    section.shoulder_index,
-                    fourier::MOMENT_HARMONICS,
-                    width_modes,
-                    longitudinal_modes,
-                )
-                .expect("could not condense the belt shear response");
-                response
-            };
+            let project =
+                |section: &NaturalSection, meridian: &ContactMeridian, width_modes, longitudinal_modes| {
+                    let response = orma::belt_shear_compliance(
+                        meridian,
+                        section.pressure,
+                        section.shoulder_index,
+                        fourier::MOMENT_HARMONICS,
+                        width_modes,
+                        longitudinal_modes,
+                    )
+                    .expect("could not condense the belt shear response");
+                    response
+                };
             let modes = if use_width { fourier::HARMONICS } else { 0 };
             let longitudinal_modes = if use_longitudinal_shell {
                 fourier::HARMONICS
@@ -201,15 +218,19 @@ impl Tiber {
                 0
             };
             let response = project(section, meridian, modes, longitudinal_modes);
-            let longitudinal = use_longitudinal_shell
-                .then(|| LongitudinalCompliance::from_shell(&response.longitudinal));
+            let longitudinal =
+                use_longitudinal_shell.then(|| LongitudinalCompliance::from_shell(&response.longitudinal));
             let reference = ShearCoefficients::from_shell(&response.primary);
             let width = use_width.then(|| {
-                WidthShear::new(section.belt_width * 0.5, &response.primary, &response.width)
+                WidthShear::new(
+                    section.belt_width * 0.5,
+                    &response.primary,
+                    &response.width,
+                )
             });
             let live = (setup.get("use_live_belt_shear", 0.0) >= 0.5).then(|| {
                 let p = section.pressure; // [Pa] reference inflation pressure
-                // Initialisation-only pressure and road-speed secants.
+                                          // Initialisation-only pressure and road-speed secants.
                 const PRESSURE_FRACTION: f64 = 0.2; // [-] relative pressure sample step for live shear
                 const PROBE_SPEED_KPH: f64 = 200.0; // [km/h] rolling speed for the centrifugal-stiffness sample
                 let pressure_step = PRESSURE_FRACTION * p; // [Pa] pressure increment for live compliance
@@ -226,7 +247,15 @@ impl Tiber {
                 let lo = evaluate(p - pressure_step, 0.0);
                 let hi = evaluate(p + pressure_step, 0.0);
                 let spin = evaluate(p, omega);
-                LiveShear::new(p, pressure_step, omega * omega, &reference, &lo, &hi, &spin)
+                LiveShear::new(
+                    p,
+                    pressure_step,
+                    omega * omega,
+                    &reference,
+                    &lo,
+                    &hi,
+                    &spin,
+                )
             });
             self.laminate_shear = Some(std::sync::Arc::new(LaminateShear {
                 reference,

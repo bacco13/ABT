@@ -39,8 +39,7 @@ impl ChordBasis {
                     let before = spectra[mode.abs_diff(1)];
                     let at = spectra[mode];
                     let after = spectra[mode + 1];
-                    let radial =
-                        std::array::from_fn::<_, ORDER, _>(|i| -0.5 * (before[i] + after[i]));
+                    let radial = std::array::from_fn::<_, ORDER, _>(|i| -0.5 * (before[i] + after[i]));
                     let circumferential =
                         std::array::from_fn::<_, ORDER, _>(|i| -0.5 * (before[i] - after[i]));
                     for i in 0..ORDER {
@@ -51,12 +50,11 @@ impl ChordBasis {
                         let axial_response = // [m/N] lateral contribution to unit-load response
                             radial[i] * compliance[0][1] + circumferential[i] * compliance[2][1];
                         for j in 0..ORDER {
-                            result[0][i][j] += radial_response * radial[j]
-                                + circumferential_response * circumferential[j];
+                            result[0][i][j] +=
+                                radial_response * radial[j] + circumferential_response * circumferential[j];
                             result[1][i][j] += axial_response * at[j]
                                 + at[i]
-                                    * (compliance[1][0] * radial[j]
-                                        + compliance[1][2] * circumferential[j]);
+                                    * (compliance[1][0] * radial[j] + compliance[1][2] * circumferential[j]);
                             result[2][i][j] += at[i] * compliance[1][1] * at[j];
                         }
                     }
@@ -87,12 +85,7 @@ impl ChordBasis {
     }
 
     /// Evaluate the projected rib compliance [m/N] using the chord basis.
-    pub(super) fn compliance<V: Scalar>(
-        &self,
-        support: &[PressureShape<V>],
-        sin: V,
-        cos: V,
-    ) -> RibMatrix<V> {
+    pub(super) fn compliance<V: Scalar>(&self, support: &[PressureShape<V>], sin: V, cos: V) -> RibMatrix<V> {
         let passive = std::any::type_name::<V>() == "f64";
         let mut chords = InlineBuffer::<_, 48>::new(Chord {
             index: 0,
@@ -141,8 +134,10 @@ impl ChordBasis {
                 for x in left {
                     for y in right {
                         let pair = &self.pairs[x.index * self.width + y.index];
-                        for (total, block) in
-                            value.iter_mut().zip(pair).take(if SIDE { 3 } else { 1 })
+                        for (total, block) in value
+                            .iter_mut()
+                            .zip(pair)
+                            .take(if SIDE { 3 } else { 1 })
                         {
                             for (coefficient, row) in x.spectral.iter().zip(block) {
                                 let mut sum = V::ZERO;

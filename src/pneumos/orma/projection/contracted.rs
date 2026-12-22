@@ -7,10 +7,8 @@
 //! Fold the pressure basis change into the fixed shell blocks. Each shell
 //! harmonic couples only three adjacent pressure harmonics.
 
-use super::{
-    chord_harmonics, kernel::chord_spectrum, Block, PressureShape, ShellProjection, MODES,
-};
 use super::RibMatrix;
+use super::{chord_harmonics, kernel::chord_spectrum, Block, PressureShape, ShellProjection, MODES};
 use crate::pneumos::inline_buffer::InlineBuffer;
 use prodeodiff::Scalar;
 
@@ -93,8 +91,7 @@ impl ChordKernel {
                 + V::from_f64(centre[k]) * y.radial[k + PAD]
                 + V::from_f64(r2[k]) * y.radial[k + 2 * PAD];
             if SIDE {
-                let mixed =
-                    V::from_f64(l1[k]) * y.axial[k + 1] + V::from_f64(r1[k]) * y.axial[k + 3];
+                let mixed = V::from_f64(l1[k]) * y.axial[k + 1] + V::from_f64(r1[k]) * y.axial[k + 3];
                 x.radial[k + PAD] * (radial + mixed)
                     + x.axial[k + PAD] * V::from_f64(side[k]) * y.axial[k + PAD]
             } else {
@@ -186,7 +183,9 @@ impl ShellProjection {
                         kernel.contract::<_, SIDE, FULL>(x, y, count, &mut scratch);
                     }
                 }
-                let entry = scratch.into_iter().fold(V::ZERO, |sum, v| sum + v);
+                let entry = scratch
+                    .into_iter()
+                    .fold(V::ZERO, |sum, v| sum + v);
                 q[i][j] = entry;
                 q[j][i] = entry;
             }
@@ -221,9 +220,7 @@ impl ShellProjection {
                         let (chord, slope) = chord_spectrum(angle, count);
                         let weight = p.weight.to_f64();
                         let mut weighted = [0.0; HARMONICS + 2 * PAD];
-                        for (coefficient, &value) in
-                            weighted[PAD..PAD + count].iter_mut().zip(&chord)
-                        {
+                        for (coefficient, &value) in weighted[PAD..PAD + count].iter_mut().zip(&chord) {
                             *coefficient = weight * value;
                         }
                         Part {
@@ -264,9 +261,8 @@ impl ShellProjection {
         let dot = |shape: &[Part<V>], response: &[[Spectrum; 3]]| {
             let mut tangent = V::ZERO;
             let mut primal = [0.0; 3];
-            let combine = |values: [f64; 3]| {
-                weights[0] * values[0] + weights[1] * values[1] + weights[2] * values[2]
-            };
+            let combine =
+                |values: [f64; 3]| weights[0] * values[0] + weights[1] * values[1] + weights[2] * values[2];
             for part in shape {
                 let values = &response[part.index];
                 let mut channels = [0.0; 3];
@@ -333,9 +329,19 @@ mod tests {
         for sine in [-0.2_f64, 0.0, 0.3] {
             let cosine = (1.0 - sine * sine).sqrt();
             let mut responses = [[0.0; HARMONICS]; 3];
-            kernel.apply(&padded_right, &mut responses, sine == 0.0, HARMONICS);
-            let [rr, ry, yy] = responses
-                .map(|response| response.iter().zip(left).map(|(r, a)| r * a).sum::<f64>());
+            kernel.apply(
+                &padded_right,
+                &mut responses,
+                sine == 0.0,
+                HARMONICS,
+            );
+            let [rr, ry, yy] = responses.map(|response| {
+                response
+                    .iter()
+                    .zip(left)
+                    .map(|(r, a)| r * a)
+                    .sum::<f64>()
+            });
             let result = rr * cosine * cosine + ry * sine * cosine + yy * sine * sine;
             let weighted = |a: Padded| WeightedChord {
                 index: 0,
@@ -354,11 +360,7 @@ mod tests {
             for (n, block) in blocks.iter().enumerate() {
                 let pressure = |shape: &Spectrum| {
                     let (a, b) = (shape[n.abs_diff(1)], shape[n + 1]);
-                    [
-                        -0.5 * cosine * (a + b),
-                        sine * shape[n],
-                        -0.5 * cosine * (a - b),
-                    ]
+                    [-0.5 * cosine * (a + b), sine * shape[n], -0.5 * cosine * (a - b)]
                 };
                 for (&a, row) in pressure(&left).iter().zip(block) {
                     for (&b, &c) in pressure(&right).iter().zip(row) {

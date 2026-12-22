@@ -11,10 +11,7 @@ const ITERATIONS: usize = 400; // [-] maximum optimizer iterations
 
 /// Minimise the objective using limited-memory BFGS; return the infinity norm of the final
 /// gradient.
-pub(super) fn minimise(
-    state: &mut [f64],
-    mut evaluate: impl FnMut(&[f64], &mut [f64]) -> f64,
-) -> f64 {
+pub(super) fn minimise(state: &mut [f64], mut evaluate: impl FnMut(&[f64], &mut [f64]) -> f64) -> f64 {
     let count = state.len();
     let mut history: VecDeque<(Vec<f64>, Vec<f64>, f64)> = VecDeque::with_capacity(HISTORY);
     let mut g = vec![0.0; count];
@@ -68,8 +65,16 @@ pub(super) fn minimise(
         let Some(next) = accepted else {
             break;
         };
-        let s: Vec<_> = trial.iter().zip(state.iter()).map(|(a, b)| a - b).collect();
-        let y: Vec<_> = trial_g.iter().zip(&g).map(|(a, b)| a - b).collect();
+        let s: Vec<_> = trial
+            .iter()
+            .zip(state.iter())
+            .map(|(a, b)| a - b)
+            .collect();
+        let y: Vec<_> = trial_g
+            .iter()
+            .zip(&g)
+            .map(|(a, b)| a - b)
+            .collect();
         let sy = dot(&s, &y);
         if sy > 1.0e-12 {
             if history.len() == HISTORY {

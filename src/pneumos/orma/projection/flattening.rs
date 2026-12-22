@@ -28,9 +28,9 @@ pub(crate) struct ShellFlattening {
 /// Band displacements from the normal-loaded (zero shear-roll) shell [m].
 pub(crate) struct FlatteningField<V> {
     response: Vec<Vec<[V; 3]>>,
-    radius: V, // [m] physical radius
-    half_width: V, // [m] lateral half-width
-    crown: [V; 3], // [m] even crown drop coefficients
+    radius: V,      // [m] physical radius
+    half_width: V,  // [m] lateral half-width
+    crown: [V; 3],  // [m] even crown drop coefficients
     camber: [V; 2], // [rad] wheel camber in the tyre frame
 }
 
@@ -38,8 +38,8 @@ pub(crate) struct FlatteningProfile<V> {
     modes: Vec<[V; 3]>, // [m] cosine radial/axial and negative-sine hoop
     radius: V,          // [m] unloaded centre radius
     local_radius: V,    // [m] unloaded rib radius
-    sin_camber: V, // [-] sine of wheel camber
-    cos_camber: V, // [-] cosine of wheel camber
+    sin_camber: V,      // [-] sine of wheel camber
+    cos_camber: V,      // [-] cosine of wheel camber
     enabled: [bool; 2],
 }
 
@@ -49,7 +49,7 @@ impl ShellFlattening {
     pub(super) fn new(
         strips: &[Strip],
         kernels: &[[Block; MODES + 1]],
-        modes: usize, // [m] radial, lateral and circumferential modal displacement amplitudes
+        modes: usize,    // [m] radial, lateral and circumferential modal displacement amplitudes
         half_width: f64, // [m] lateral half-width
         enabled: [bool; 2],
     ) -> Self {
@@ -71,8 +71,16 @@ impl ShellFlattening {
         let mut blocks = vec![vec![[[0.0; 3]; 3]; modes + 1]; BANDS * BANDS]; // [m/N] condensed shell influence matrices
         for i in 0..BANDS {
             for j in 0..BANDS {
-                for (s, wi) in weights[i].iter().enumerate().filter(|(_, w)| **w > 0.0) {
-                    for (t, wj) in weights[j].iter().enumerate().filter(|(_, w)| **w > 0.0) {
+                for (s, wi) in weights[i]
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, w)| **w > 0.0)
+                {
+                    for (t, wj) in weights[j]
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, w)| **w > 0.0)
+                    {
                         for n in 0..=modes {
                             for a in 0..3 {
                                 for b in 0..3 {
@@ -102,8 +110,8 @@ impl ShellFlattening {
         let span = (width * scale).max(c(1.0e-9)); // [-] normalised rib span in band coordinates
         let left = centre - c(0.5) * span; // [-] left rim of rib in band coordinates
         let right = centre + c(0.5) * span; // [-] right rim of rib in band coordinates
-        // Primitive of clamp(t, 0, 1), dimensionless. It is C1 at
-        // both ends of each linear interpolation ramp.
+                                            // Primitive of clamp(t, 0, 1), dimensionless. It is C1 at
+                                            // both ends of each linear interpolation ramp.
         let primitive = |t: V| {
             if t <= V::ZERO {
                 V::ZERO
@@ -134,9 +142,9 @@ impl ShellFlattening {
         &self,
         passage: &ContactPassage<V>,
         pressure: &LongitudinalPressure,
-        radius: V, // [m] physical radius
-        half_width: V, // [m] lateral half-width
-        crown: [V; 3], // [m] even crown drop coefficients
+        radius: V,      // [m] physical radius
+        half_width: V,  // [m] lateral half-width
+        crown: [V; 3],  // [m] even crown drop coefficients
         camber: [V; 2], // [rad] wheel camber in the tyre frame
     ) -> FlatteningField<V> {
         let c = V::from_f64;
@@ -155,9 +163,7 @@ impl ShellFlattening {
                 let x = (lo + hi) * rib.length * c(0.25); // [m] rolling-direction sample coordinate
                 *weight = passage
                     .resolved_node_pressure(i, x, step)
-                    .unwrap_or_else(|| {
-                        rib.mean_contact_pressure() * pressure.average_between(lo, hi)
-                    });
+                    .unwrap_or_else(|| rib.mean_contact_pressure() * pressure.average_between(lo, hi));
             }
             let total = weights.iter().fold(V::ZERO, |a, b| a + *b); // [Pa] sum of cell-average pressures for force normalization
             if total <= V::ZERO {

@@ -60,20 +60,26 @@ struct ThermalSystem {
 impl Thermos {
     /// Return the optional contact-passage flash temperature model.
     pub(crate) fn contact_flash(&self) -> Option<ContactFlash> {
-        self.system.as_ref().and_then(|system| system.contact_flash)
+        self.system
+            .as_ref()
+            .and_then(|system| system.contact_flash)
     }
 
     /// Register the thermal temperature state and derivative bus paths.
     pub(crate) fn describe(name: &str, description: &mut ModelDescription) {
         let prefix = format!("tyres.{name}");
         for i in 1..=TREAD_NODES {
-            description.states.push(format!("{prefix}.thermal.t_{i}"));
+            description
+                .states
+                .push(format!("{prefix}.thermal.t_{i}"));
             description
                 .derivatives
                 .push(format!("{prefix}.thermal.t_dot_{i}"));
         }
         for field in ["gas_temperature", "rim_temperature"] {
-            description.states.push(format!("{prefix}.thermal.{field}"));
+            description
+                .states
+                .push(format!("{prefix}.thermal.{field}"));
             description
                 .derivatives
                 .push(format!("{prefix}.thermal.{field}_dot"));
@@ -93,7 +99,7 @@ impl Thermos {
         data: &mut TyreData<M>,
         setup: &CornerSetup<'_>,
         structure: BeltProperties,
-        rubber_thickness: f64, // [m] mechanical rubber thickness
+        rubber_thickness: f64,       // [m] mechanical rubber thickness
         natural_volume: Option<f64>, // [m³] construction-derived enclosed air volume
     ) {
         let get = |key, default| setup.get(key, default);
@@ -149,8 +155,7 @@ impl Thermos {
             },
         };
         let gas_capacity = (gas_mass * gas_specific_heat).max(1e-6); // [J/K] total inflation gas heat capacity
-        let rim_capacity =
-            rim_density * rim_volume * get("thermal.rim.specific_heat", 900.0).max(1.0); // [J/K] total rim heat capacity
+        let rim_capacity = rim_density * rim_volume * get("thermal.rim.specific_heat", 900.0).max(1.0); // [J/K] total rim heat capacity
         let layers = std::array::from_fn(|depth| {
             if depth < RUBBER_LAYERS {
                 rubber_cell
@@ -168,8 +173,7 @@ impl Thermos {
             rim_ambient: h_rim_amb * rim_ambient_area,
         };
         let friction_to_tyre = get("thermal.friction_to_tyre", 0.5).clamp(0.0, 1.0);
-        let contact_flash = (get("thermal.contact_flash_enabled", 0.0) >= 0.5
-            && friction_to_tyre > 0.0)
+        let contact_flash = (get("thermal.contact_flash_enabled", 0.0) >= 0.5 && friction_to_tyre > 0.0)
             .then(|| {
                 let rubber = rubber_cell.material;
                 let effusivity = // [J/(m² K s½)] thermal effusivity
@@ -244,7 +248,9 @@ impl Thermos {
             structure.radial_rigidity,
         );
         let rates = system.network.rates(&temperatures, power);
-        data.thermal.t_dot.copy_from_slice(&rates[..TREAD_NODES]);
+        data.thermal
+            .t_dot
+            .copy_from_slice(&rates[..TREAD_NODES]);
         data.thermal.gas_temperature_dot = rates[GAS];
         data.thermal.rim_temperature_dot = rates[RIM];
         // [Pa/s] Absolute and gauge pressure have the same rate at fixed ambient pressure.
@@ -269,7 +275,9 @@ impl ThermalSystem {
             .belt_hysteresis_per_cell(motion, radial_rigidity);
         for column in 0..WIDTH {
             let surface = node(0, column);
-            let friction = self.sources.surface_friction(heat.q_friction[column]);
+            let friction = self
+                .sources
+                .surface_friction(heat.q_friction[column]);
             let (air, ground) = self.boundaries.tread_flows(
                 temperatures[surface],
                 heat.area[column],
@@ -288,7 +296,9 @@ impl ThermalSystem {
                 power[node(depth, column)] = belt_hyst;
             }
         }
-        power[RIM] = self.boundaries.rim_flow(temperatures[RIM], ambient);
+        power[RIM] = self
+            .boundaries
+            .rim_flow(temperatures[RIM], ambient);
         power
     }
 }

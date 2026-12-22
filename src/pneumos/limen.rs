@@ -37,7 +37,10 @@ impl Limen {
     /// Read standstill-transition and contact regularisation settings.
     pub(crate) fn parametrise(&mut self, setup: &CornerSetup<'_>) {
         self.transition_speed = setup
-            .get("low_speed_transition", Self::default().transition_speed)
+            .get(
+                "low_speed_transition",
+                Self::default().transition_speed,
+            )
             .max(1.0e-6); // [m/s] minimum rolling-to-stationary transition speed
     }
 
@@ -78,8 +81,7 @@ impl Limen {
                 continue;
             }
             let map = ContactThermalWeights::for_rib(belt_width, rib);
-            let mu0 =
-                base_mu * compound.temperature_friction_factor::<M>(map.temperature(&surface)); // [-] rib cold friction at its surface temperature
+            let mu0 = base_mu * compound.temperature_friction_factor::<M>(map.temperature(&surface)); // [-] rib cold friction at its surface temperature
             let half_length = M::c(0.5) * rib.length; // [m] half-chord of the current rib
             let step = rib.length / M::c(count as f64); // [m] longitudinal panel length
             for (panel, shape) in profile.panels(count).enumerate() {
@@ -134,8 +136,7 @@ impl Limen {
         let mu = compound.treadsim_friction::<M>(mu, slip_speed);
         let capacity = passage.ribs.iter().fold(M::c(0.0), |sum, rib| {
             let map = ContactThermalWeights::for_rib(belt_width, rib);
-            sum + compound.temperature_friction_factor::<M>(map.temperature(&surface))
-                * rib.normal_force
+            sum + compound.temperature_friction_factor::<M>(map.temperature(&surface)) * rib.normal_force
         }) * mu;
         Self::bound::<M>(d.f_x, d.f_y, capacity, M::c(1e-9)).1
     }
@@ -196,8 +197,7 @@ impl Limen {
         let w = self.weight::<M>(d.omega * d.r); // [-] low-speed weight
         let radius = (d.r * d.r + M::c(1.0e-18)).sqrt(); // [m] rolling radius
         let inertia = d.j.max(M::c(1.0e-9)); // [kg m²] wheel rotational inertia
-        let effective_mass =
-            inertia / (radius * radius) + w * vehicle_mass.max(M::c(0.0)) * M::c(0.25); // [kg] wheel inertia plus approximate quarter-car mass at rest
+        let effective_mass = inertia / (radius * radius) + w * vehicle_mass.max(M::c(0.0)) * M::c(0.25); // [kg] wheel inertia plus approximate quarter-car mass at rest
         let damping = |stiffness: M::Value| {
             if stiffness > M::c(0.0) {
                 M::c(2.0) * (stiffness * effective_mass).sqrt()
@@ -242,13 +242,11 @@ impl Limen {
             return;
         }
         let speed = d.u_safe.max(M::c(1.0e-9)); // [m/s] same regularisation as structural dynamics
-        let tau_x = (d.relaxation_length_longitudinal * d.relaxation_length_longitudinal
-            + M::c(1.0e-18))
-        .sqrt()
-            / speed; // [s] longitudinal relaxation time
-        let tau_y = (d.relaxation_length_lateral * d.relaxation_length_lateral + M::c(1.0e-18))
+        let tau_x = (d.relaxation_length_longitudinal * d.relaxation_length_longitudinal + M::c(1.0e-18))
             .sqrt()
-            / speed; // [s] lateral relaxation time
+            / speed; // [s] longitudinal relaxation time
+        let tau_y =
+            (d.relaxation_length_lateral * d.relaxation_length_lateral + M::c(1.0e-18)).sqrt() / speed; // [s] lateral relaxation time
         let px = d.k_longitudinal * d.dx; // [N] stored longitudinal spring force
         let py = d.k_lateral_effective * d.dy; // [N] stored lateral spring force
         let magnitude_squared = px * px + py * py; // [N²] squared stored-force resultant
@@ -304,13 +302,10 @@ impl Limen {
             return;
         }
         let speed = d.u_safe.max(M::c(1e-9)); // [m/s] regularised forward speed for the relaxation law
-        let tau_x = (d.relaxation_length_longitudinal * d.relaxation_length_longitudinal
-            + M::c(1e-18))
-        .sqrt()
-            / speed; // [s] longitudinal relaxation time
-        let tau_y = (d.relaxation_length_lateral * d.relaxation_length_lateral + M::c(1e-18))
+        let tau_x = (d.relaxation_length_longitudinal * d.relaxation_length_longitudinal + M::c(1e-18))
             .sqrt()
-            / speed; // [s] lateral relaxation time
+            / speed; // [s] longitudinal relaxation time
+        let tau_y = (d.relaxation_length_lateral * d.relaxation_length_lateral + M::c(1e-18)).sqrt() / speed; // [s] lateral relaxation time
         let kx = (d.k_longitudinal * d.k_longitudinal + M::c(1e-18)).sqrt(); // [N/m] regularised longitudinal carcass stiffness
         let ky = (d.k_lateral_effective * d.k_lateral_effective + M::c(1e-18)).sqrt(); // [N/m] regularised lateral carcass stiffness
         let dx_dot = (d.f_x_brush / kx - d.dx) / tau_x; // [m/s] candidate state derivative
@@ -346,25 +341,23 @@ impl Limen {
     /// column contact area, replacing (rather than adding to) the passage
     /// heat as its weight approaches zero. Torsional and radius-mismatch work
     /// are not resolved by this lumped approximation.
-    pub(crate) fn blend_heat<M: ModelType>(
-        &self,
-        d: &TyreData<M>,
-        heat: &mut ContactHeat<M::Value>,
-    ) {
+    pub(crate) fn blend_heat<M: ModelType>(&self, d: &TyreData<M>, heat: &mut ContactHeat<M::Value>) {
         let w = self.weight::<M>(d.omega * d.r); // [-] low-speed weight
         if w <= M::c(0.0) {
             return;
         }
         let zero = M::c(0.0);
-        let area = heat.area.iter().copied().fold(zero, |sum, a| sum + a); // [m²] sum of contacted thermal-column areas
+        let area = heat
+            .area
+            .iter()
+            .copied()
+            .fold(zero, |sum, a| sum + a); // [m²] sum of contacted thermal-column areas
         let safe_speed = d.u_safe.max(M::c(1e-9)); // [m/s] regularised forward speed for relaxation
-        let tau_x = (d.relaxation_length_longitudinal * d.relaxation_length_longitudinal
-            + M::c(1e-18))
-        .sqrt()
-            / safe_speed; // [s] longitudinal relaxation time
-        let tau_y = (d.relaxation_length_lateral * d.relaxation_length_lateral + M::c(1e-18))
+        let tau_x = (d.relaxation_length_longitudinal * d.relaxation_length_longitudinal + M::c(1e-18))
             .sqrt()
-            / safe_speed; // [s] lateral relaxation time
+            / safe_speed; // [s] longitudinal relaxation time
+        let tau_y =
+            (d.relaxation_length_lateral * d.relaxation_length_lateral + M::c(1e-18)).sqrt() / safe_speed; // [s] lateral relaxation time
         let kx = (d.k_longitudinal * d.k_longitudinal + M::c(1e-18)).sqrt(); // [N/m] regularised longitudinal carcass stiffness
         let ky = (d.k_lateral_effective * d.k_lateral_effective + M::c(1e-18)).sqrt(); // [N/m] regularised lateral carcass stiffness
         let dx_dot = (d.f_x_brush / kx - d.dx) / tau_x; // [m/s] longitudinal spring-state rate
@@ -373,11 +366,7 @@ impl Limen {
         let stored_power = d.k_longitudinal * d.dx * dx_dot + d.k_lateral_effective * d.dy * dy_dot; // [W] change of elastic energy
         let dissipated = (contact_power - stored_power).max(zero); // [W] unresolved nonnegative loss
         for i in 0..WIDTH {
-            let fraction = if area > zero {
-                heat.area[i] / area
-            } else {
-                zero
-            }; // [-] share of contact area assigned to the thermal column
+            let fraction = if area > zero { heat.area[i] / area } else { zero }; // [-] share of contact area assigned to the thermal column
             heat.q_friction[i] = (M::c(1.0) - w) * heat.q_friction[i] + w * fraction * dissipated;
             heat.q_rubber_hyst[i] = (M::c(1.0) - w) * heat.q_rubber_hyst[i];
         }

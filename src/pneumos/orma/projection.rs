@@ -41,7 +41,9 @@ impl ProjectionResolution {
         let pressure = setup // [-] number of retained normal-pressure modes
             .get("shell_projection_modes", maximum)
             .clamp(1.0, maximum);
-        let roll = setup.get("shell_roll_modes", pressure).clamp(1.0, maximum); // [-] number of retained shell-roll modes
+        let roll = setup
+            .get("shell_roll_modes", pressure)
+            .clamp(1.0, maximum); // [-] number of retained shell-roll modes
         Self {
             pressure: pressure as usize,
             roll: roll as usize,
@@ -75,8 +77,8 @@ pub(super) struct ShellProjection {
     table: Option<table::KernelTable>,
     pub(super) reduced: Option<reduced::ReducedShell>,
     pub(super) flattening: Option<flattening::ShellFlattening>,
-    reference_radius: f64, // [m] reference inflated centre radius
-    minimum_radius: f64, // [m] minimum unloaded crown radius
+    reference_radius: f64,     // [m] reference inflated centre radius
+    minimum_radius: f64,       // [m] minimum unloaded crown radius
     reference_half_width: f64, // [m] reference inflated crown half-width
     reference_crown: [f64; 3], // [m] reference even crown-drop polynomial coefficients
 }
@@ -118,26 +120,35 @@ impl ShellProjection {
                 slope: (e[1][0] - e[0][0]) / (e[1][1] - e[0][1]),
             })
             .collect();
-        let modes =
-            (0..=mode_count
-                .max(roll_mode_count)
-                .max(if flattening_enabled.iter().any(|x| *x) {
-                    flattening_modes
-                } else {
-                    0
-                }))
-                .map(|mode| {
-                    strip_compliance(meridian, section.pressure, 0.0, first, strips.len(), mode)
-                })
-                .collect::<Result<Vec<_>, _>>()?;
+        let modes = (0..=mode_count
+            .max(roll_mode_count)
+            .max(if flattening_enabled.iter().any(|x| *x) {
+                flattening_modes
+            } else {
+                0
+            }))
+            .map(|mode| {
+                strip_compliance(
+                    meridian,
+                    section.pressure,
+                    0.0,
+                    first,
+                    strips.len(),
+                    mode,
+                )
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         let strip_kernels: Vec<_> = (0..strips.len() * strips.len())
             .map(|pair| {
-                std::array::from_fn(|n| modes.get(n).map_or([[0.0; 3]; 3], |blocks| blocks[pair]))
+                std::array::from_fn(|n| {
+                    modes
+                        .get(n)
+                        .map_or([[0.0; 3]; 3], |blocks| blocks[pair])
+                })
             })
             .collect();
         let roll = roll::RollInfluence::new(&strips, &strip_kernels, roll_mode_count);
-        let table =
-            tabulate.then(|| table::KernelTable::new(&strip_kernels, strips.len(), mode_count + 1));
+        let table = tabulate.then(|| table::KernelTable::new(&strip_kernels, strips.len(), mode_count + 1));
         let minimum_radius = strips // [m] minimum unloaded crown radius
             .iter()
             .map(|s| s.radius)
@@ -206,11 +217,10 @@ impl ShellProjection {
         // Keep the inflation-supported load spread by area and project the
         // remaining structural load into that fixed contact.
         let baseline = match (patch.law, patch.project_road_area) {
-            (
-                NormalLaw::Membrane { pressure, .. } | NormalLaw::CltBending { pressure, .. },
-                true,
-            ) => {
-                let area = ribs.iter().fold(V::ZERO, |sum, rib| sum + rib.area());
+            (NormalLaw::Membrane { pressure, .. } | NormalLaw::CltBending { pressure, .. }, true) => {
+                let area = ribs
+                    .iter()
+                    .fold(V::ZERO, |sum, rib| sum + rib.area());
                 if area <= V::ZERO {
                     return;
                 }
@@ -227,8 +237,12 @@ impl ShellProjection {
             }
             _ => None,
         };
-        let residual_force = baseline.as_ref().map_or(force, |loads| { // [N] normal load remaining after inflation support
-            force - loads.iter().fold(V::ZERO, |sum, &load| sum + load)
+        let residual_force = baseline.as_ref().map_or(force, |loads| {
+            // [N] normal load remaining after inflation support
+            force
+                - loads
+                    .iter()
+                    .fold(V::ZERO, |sum, &load| sum + load)
         });
         if residual_force <= V::ZERO {
             return;
@@ -317,7 +331,8 @@ impl ShellProjection {
             }
             average_rib_rows(&mut compliance, mesh);
         }
-        let loads = if patch.project_road_area && self.pressure_smoothing > 0.0 { // [N] normal load associated with each contact rib
+        let loads = if patch.project_road_area && self.pressure_smoothing > 0.0 {
+            // [N] normal load associated with each contact rib
             // Rounded structural support retains the membrane baseline and
             // the exact normal resultant. An invalid numerical solve is
             // reported, with a conservative hard-contact fallback.
@@ -411,11 +426,11 @@ impl ShellProjection {
         });
         let mut sum = V::ZERO;
         let mut gap = V::ZERO; // [m] relative road clearance
-        // Integrate continuous material-strip hats over the moving rib.
-        // A piecewise-constant strip overlap has a slope jump when a rib
-        // edge crosses a shell strip. The hat has zero weight at its
-        // outer support, so the load and its first derivative join smoothly.
-        // Each pair of neighbouring hats sums to one.
+                               // Integrate continuous material-strip hats over the moving rib.
+                               // A piecewise-constant strip overlap has a slope jump when a rib
+                               // edge crosses a shell strip. The hat has zero weight at its
+                               // outer support, so the load and its first derivative join smoothly.
+                               // Each pair of neighbouring hats sums to one.
         let centre = |strip: &RoadStrip<V>| c(0.5) * (strip.left + strip.right);
         for (index, strip) in strips.iter().enumerate() {
             let mid = centre(strip);
@@ -455,15 +470,9 @@ impl ShellProjection {
             } else {
                 c(3.0) * (angle.sin() - angle * angle.cos()) / (angle2 * angle)
             };
-            gap = gap
-                + weight
-                    * (patch.radius - strip.radius * patch.camber_cos * first + strip.centre_gap);
+            gap = gap + weight * (patch.radius - strip.radius * patch.camber_cos * first + strip.centre_gap);
             sum = sum + weight;
-            basis.push(StripWeight {
-                index,
-                angle,
-                weight,
-            });
+            basis.push(StripWeight { index, angle, weight });
         }
         if sum <= V::ZERO {
             return None;
@@ -565,8 +574,7 @@ fn chord_harmonics<V: Scalar>(angle: V, count: usize) -> [V; MODES + 2] {
         let value = if phase.abs() < c(0.5) {
             small_chord_transform(phase * phase)
         } else {
-            (previous_sin - phase * previous_cos)
-                * (inverse_cube * c(kernel::MODE_FACTORS[mode][1]))
+            (previous_sin - phase * previous_cos) * (inverse_cube * c(kernel::MODE_FACTORS[mode][1]))
         };
         (previous_cos, previous_sin) = (
             previous_cos * cosine - previous_sin * sine,
@@ -583,8 +591,7 @@ fn small_chord_transform<V: Scalar>(phase2: V) -> V {
     V::ONE
         + phase2
             * (c(-0.1)
-                + phase2
-                    * (c(1.0 / 280.0) + phase2 * (c(-1.0 / 15120.0) + phase2 * c(1.0 / 1330560.0))))
+                + phase2 * (c(1.0 / 280.0) + phase2 * (c(-1.0 / 15120.0) + phase2 * c(1.0 / 1330560.0))))
 }
 
 /// Compute the regularisation and tolerance scales of the contact compliance.
@@ -638,7 +645,10 @@ fn contact_equilibrium<V: Scalar>(
     let mut active = RibBuffer::new(0);
     if try_all {
         active.extend(0..gap.len());
-        if lower.factor_active(compliance, &active, ridge).is_some() {
+        if lower
+            .factor_active(compliance, &active, ridge)
+            .is_some()
+        {
             let (forces, depth, unit) = solve(&active, &lower);
             if forces.iter().all(|&v| v >= V::ZERO) {
                 return Some(Equilibrium {
@@ -683,7 +693,9 @@ fn contact_equilibrium<V: Scalar>(
                 let residual = active
                     .iter()
                     .zip(loads.iter())
-                    .fold(gap[j] - depth, |r, (&i, &f)| r + compliance[j][i] * f);
+                    .fold(gap[j] - depth, |r, (&i, &f)| {
+                        r + compliance[j][i] * f
+                    });
                 (j, residual)
             })
             .min_by(|a, b| a.1.to_f64().total_cmp(&b.1.to_f64()));
@@ -769,10 +781,17 @@ fn implicit_contact<V: Scalar>(
         -residual
     }));
     lower.map(c).solve_in_place(&mut tangent);
-    let volume = tangent.iter().copied().fold(V::ZERO, |a, b| a + b);
+    let volume = tangent
+        .iter()
+        .copied()
+        .fold(V::ZERO, |a, b| a + b);
     let lambda = (force - c(force0) - volume) / c(unit.iter().sum());
     let mut result = RibBuffer::filled(gap.len(), V::ZERO);
-    for ((&i, &slope), &unit) in selected.iter().zip(tangent.iter()).zip(unit.iter()) {
+    for ((&i, &slope), &unit) in selected
+        .iter()
+        .zip(tangent.iter())
+        .zip(unit.iter())
+    {
         result[i] = c(loads[i]) + slope + c(unit) * lambda;
     }
     Some((result, c(depth) + lambda, selected))
@@ -795,7 +814,9 @@ mod tests {
     #[test]
     fn a_rib_can_unload_without_violating_force_balance() {
         let c = matrix([[1.0, 0.2, 0.1], [0.2, 1.0, 0.2], [0.1, 0.2, 1.0]]);
-        let result = equilibrium(&c, &[0.0, 0.2, 1.0], 1.0).unwrap().forces;
+        let result = equilibrium(&c, &[0.0, 0.2, 1.0], 1.0)
+            .unwrap()
+            .forces;
         assert!((result[0] - 0.625_f64).abs() < 1e-9);
         assert!((result[1] - 0.375_f64).abs() < 1e-9);
         assert_eq!(result[2], 0.0);
@@ -818,13 +839,25 @@ mod tests {
         Ad::seed(&mut gap[1], 1);
         let exact = equilibrium(&matrix, &gap, force).unwrap().forces;
         let projected = implicit_loads(&matrix, &gap, force).unwrap();
-        for (a, b) in exact.iter().copied().zip(projected.iter().copied()) {
+        for (a, b) in exact
+            .iter()
+            .copied()
+            .zip(projected.iter().copied())
+        {
             assert!((Ad::value(a) - Ad::value(b)).abs() < 1e-12);
             for i in 0..2 {
                 assert!((Ad::derivative(a, i) - Ad::derivative(b, i)).abs() < 1e-12);
             }
         }
         assert_eq!(Ad::value(projected[2]), 0.0);
-        assert!((projected.iter().map(|&v| Ad::derivative(v, 0)).sum::<f64>() - 1.0).abs() < 1e-12);
+        assert!(
+            (projected
+                .iter()
+                .map(|&v| Ad::derivative(v, 0))
+                .sum::<f64>()
+                - 1.0)
+                .abs()
+                < 1e-12
+        );
     }
 }

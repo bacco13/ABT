@@ -3,15 +3,13 @@
 //! Builds a shell compliance for normal-load-induced roll and cross-tread projection;
 //! transforms displacement [m] into clearance [m] using the current camber [rad].
 
-use super::{
-    chord_harmonics, kernel::chord_spectrum, Block, ContactRib, ShellProjection, Strip, MODES,
-};
+use super::{chord_harmonics, kernel::chord_spectrum, Block, ContactRib, ShellProjection, Strip, MODES};
 use crate::pneumos::contact_patch::SectionPatch;
 use fabrica::ModelType;
 use prodeodiff::Scalar;
 
 const HARMONICS: usize = MODES + 2; // [-] number of retained pressure transform entries
-// The three channels multiply cos²(gamma), sin(gamma)cos(gamma) and sin²(gamma).
+                                    // The three channels multiply cos²(gamma), sin(gamma)cos(gamma) and sin²(gamma).
 type Spectrum = [[f64; 3]; HARMONICS];
 
 pub(super) struct RollInfluence {
@@ -51,7 +49,11 @@ impl RollInfluence {
                 // Scatter the cos(phi) and sin(phi) components of the
                 // road-frame forces into the adjacent Fourier harmonics.
                 for (index, r, y) in [
-                    (n.abs_diff(1), radial[0] + radial[2], axial[0] + axial[2]),
+                    (
+                        n.abs_diff(1),
+                        radial[0] + radial[2],
+                        axial[0] + axial[2],
+                    ),
                     (n + 1, radial[0] - radial[2], axial[0] - axial[2]),
                 ] {
                     n_coeff[index][0] += 0.5 * r;
@@ -99,7 +101,12 @@ impl ShellProjection {
         let bounds: Vec<_> = self
             .strips
             .iter()
-            .map(|strip| (width_scale * c(strip.left), width_scale * c(strip.right)))
+            .map(|strip| {
+                (
+                    width_scale * c(strip.left),
+                    width_scale * c(strip.right),
+                )
+            })
             .collect();
         ribs.iter()
             .map(|rib| {
@@ -110,24 +117,28 @@ impl ShellProjection {
                 // material rib. Crossing a strip boundary no longer changes
                 // the slope of the roll influence.
                 let centre = |i: usize| M::c(0.5) * (bounds[i].0 + bounds[i].1);
-                let overlap = spectrum.iter().enumerate().filter_map(|(i, response)| { // [m] lateral overlap between rib and strip
-                    let mid = centre(i);
-                    let a = if i == 0 { bounds[i].0 } else { centre(i - 1) };
-                    let b = if i + 1 == bounds.len() {
-                        bounds[i].1
-                    } else {
-                        centre(i + 1)
-                    };
-                    if b <= left || a >= right {
-                        return None;
-                    }
-                    let [w, _] = super::width_basis::strip_hat_moments(
-                        [left, right],
-                        [a, mid, b],
-                        [i == 0, i + 1 == bounds.len()],
-                    );
-                    (w > M::c(0.0)).then(|| (w / scale, response))
-                });
+                let overlap = spectrum
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, response)| {
+                        // [m] lateral overlap between rib and strip
+                        let mid = centre(i);
+                        let a = if i == 0 { bounds[i].0 } else { centre(i - 1) };
+                        let b = if i + 1 == bounds.len() {
+                            bounds[i].1
+                        } else {
+                            centre(i + 1)
+                        };
+                        if b <= left || a >= right {
+                            return None;
+                        }
+                        let [w, _] = super::width_basis::strip_hat_moments(
+                            [left, right],
+                            [a, mid, b],
+                            [i == 0, i + 1 == bounds.len()],
+                        );
+                        (w > M::c(0.0)).then(|| (w / scale, response))
+                    });
                 let angle = rib.length * c(0.5) * inv_radius; // [rad] contact half-chord angle
                 let mean = if differentiate {
                     // Project each fixed strip's spectrum in plain scalars.

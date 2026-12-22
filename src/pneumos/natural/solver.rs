@@ -7,10 +7,7 @@
 use prodeodiff::Scalar;
 
 /// Cholesky-factor a positive-definite matrix with the supplied diagonal shift.
-pub(in crate::pneumos) fn factor_positive<V: Scalar>(
-    matrix: &[Vec<V>],
-    shift: V,
-) -> Option<Vec<Vec<V>>> {
+pub(in crate::pneumos) fn factor_positive<V: Scalar>(matrix: &[Vec<V>], shift: V) -> Option<Vec<Vec<V>>> {
     let n = matrix.len();
     let mut lower = vec![vec![V::ZERO; n]; n];
     for i in 0..n {
@@ -98,13 +95,19 @@ pub(super) fn equilibrate(
         let mut accepted = false;
         for _ in 0..14 {
             if let Some(step) = positive_solve(&h, &rhs, shift) {
-                let slope = g.iter().zip(&step).map(|(a, b)| a * b).sum::<f64>();
+                let slope = g
+                    .iter()
+                    .zip(&step)
+                    .map(|(a, b)| a * b)
+                    .sum::<f64>();
                 let mut scale = 1.0;
                 for _ in 0..20 {
-                    let candidate: Vec<_> =
-                        x.iter().zip(&step).map(|(x, d)| x + scale * d).collect();
-                    if admissible(&candidate) && energy(&candidate) <= value + 1e-4 * scale * slope
-                    {
+                    let candidate: Vec<_> = x
+                        .iter()
+                        .zip(&step)
+                        .map(|(x, d)| x + scale * d)
+                        .collect();
+                    if admissible(&candidate) && energy(&candidate) <= value + 1e-4 * scale * slope {
                         x.copy_from_slice(&candidate);
                         accepted = true;
                         break;

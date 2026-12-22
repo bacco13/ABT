@@ -21,13 +21,14 @@ pub(in crate::pneumos) type Block = [[f64; 3]; 3];
 pub(in crate::pneumos) fn strip_compliance(
     section: &ContactMeridian,
     pressure: f64, // [Pa] inflation gauge pressure
-    omega: f64, // [rad/s] angular speed
+    omega: f64,    // [rad/s] angular speed
     first: usize,
     count: usize,
     mode: usize,
 ) -> Result<Vec<Block>, &'static str> {
     let channels = if mode == 0 { 2 } else { 3 }; // [-] number of displacements per free meridian node
-    let tangent = if mode == 0 { // [N/m] modal stiffness matrix
+    let tangent = if mode == 0 {
+        // [N/m] modal stiffness matrix
         section.tangent.clone()
     } else {
         modal_stiffness(section, pressure, mode as f64, omega)
@@ -48,8 +49,7 @@ pub(in crate::pneumos) fn strip_compliance(
             for i in 0..count {
                 for a in 0..channels {
                     let i0 = channels * (first + i - 1) + a;
-                    blocks[i * count + j][a][b] =
-                        coeff * 0.5 * (response[i0] + response[i0 + channels]);
+                    blocks[i * count + j][a][b] = coeff * 0.5 * (response[i0] + response[i0 + channels]);
                 }
             }
         }
@@ -85,9 +85,9 @@ pub(in crate::pneumos) fn belt_shear_compliance(
     let mut primary = Vec::with_capacity(modes + 1); // [mixed] mean lateral and yaw compliance triplets [m/N, rad/N, rad/(N m)]
     let mut width = Vec::new(); // [mixed] higher-width modal response to unit translation force and yaw moment
     let mut longitudinal = Vec::new(); // [m/N] radial/hoop compliance triplets for horizontal traction
-    // Reuse the normalized crown translation load in the radial and
-    // azimuthal channels. Rotate the modal phase from (cos, -sin) to
-    // (sin, cos) for horizontal traction; the same tangent applies.
+                                       // Reuse the normalized crown translation load in the radial and
+                                       // azimuthal channels. Rotate the modal phase from (cos, -sin) to
+                                       // (sin, cos) for horizontal traction; the same tangent applies.
     let longitudinal_basis = (longitudinal_modes > 0).then(|| {
         let radial: Vec<_> = lateral
             .chunks_exact(3)
@@ -120,13 +120,12 @@ pub(in crate::pneumos) fn belt_shear_compliance(
                 (0.0, 0.0)
             } else {
                 let unit_radial = solve_factored(&lower, radial); // [m/N] nodal displacement per unit radial force
-                (dot(radial, &unit_radial), dot(radial, &unit_azimuth))
+                (
+                    dot(radial, &unit_radial),
+                    dot(radial, &unit_azimuth),
+                )
             };
-            longitudinal.push([
-                weight * rr,
-                weight * rv,
-                weight * dot(azimuth, &unit_azimuth),
-            ]);
+            longitudinal.push([weight * rr, weight * rv, weight * dot(azimuth, &unit_azimuth)]);
         }
         if let Some(higher) = higher.as_ref().filter(|_| n <= width_modes) {
             width.push(std::array::from_fn(|i| {
@@ -150,11 +149,7 @@ struct CrownLoadBasis {
 }
 
 /// Construct work-conjugate unit crown translation, yaw and optional higher-width load bases.
-fn crown_load_basis(
-    section: &ContactMeridian,
-    shoulder: usize,
-    include_warp: bool,
-) -> CrownLoadBasis {
+fn crown_load_basis(section: &ContactMeridian, shoulder: usize, include_warp: bool) -> CrownLoadBasis {
     let centre = section.inflated.len() / 2;
     let first = centre - shoulder;
     let last = centre + shoulder;
@@ -224,8 +219,8 @@ fn add_cross(matrix: &mut [[f64; 6]; 6], a: Local, b: Local, coefficient: f64) {
 pub(in crate::pneumos) fn modal_stiffness(
     section: &ContactMeridian,
     pressure: f64, // [Pa] inflation gauge pressure
-    n: f64, // [-] circumferential harmonic order
-    omega: f64, // [rad/s] angular speed
+    n: f64,        // [-] circumferential harmonic order
+    omega: f64,    // [rad/s] angular speed
 ) -> Vec<Vec<f64>> {
     // Both bead nodes follow the prescribed rim. Crown and sidewall nodes
     // remain free in all three directions, including opposite shoulder
@@ -237,8 +232,7 @@ pub(in crate::pneumos) fn modal_stiffness(
             matrix[(i / 2) * 3 + i % 2][(j / 2) * 3 + j % 2] = *value;
         }
     }
-    let basis: [Local; 6] =
-        std::array::from_fn(|i| std::array::from_fn(|j| if i == j { 1.0 } else { 0.0 }));
+    let basis: [Local; 6] = std::array::from_fn(|i| std::array::from_fn(|j| if i == j { 1.0 } else { 0.0 }));
     let [r0, y0, v0, r1, y1, v1] = basis;
     let dr = linear(r1, 1.0, r0, -1.0); // [-] radial difference shape operator
     let dy = linear(y1, 1.0, y0, -1.0); // [-] axial difference shape operator
@@ -260,7 +254,12 @@ pub(in crate::pneumos) fn modal_stiffness(
         let hoop_force = mat.hoop * hoop_strain + mat.coupling * meridian_strain; // [N/m] prestressed circumferential membrane resultant
         let meridian_force = mat.coupling * hoop_strain + mat.meridian * meridian_strain; // [N/m] prestressed meridional membrane resultant
         let dh0 = linear(r0, 0.5 / radius_ref, r1, 0.5 / radius_ref); // [1/m] radial contribution to hoop strain operator
-        let dhv = linear(v0, -0.5 * n / radius_ref, v1, -0.5 * n / radius_ref); // [1/m] azimuthal contribution to hoop strain operator
+        let dhv = linear(
+            v0,
+            -0.5 * n / radius_ref,
+            v1,
+            -0.5 * n / radius_ref,
+        ); // [1/m] azimuthal contribution to hoop strain operator
         let dm = linear(dr, t_r / ds_ref, dy, t_y / ds_ref); // [1/m] meridional strain operator
 
         let mut local = [[0.0; 6]; 6]; // [N/m] element tangent for the six nodal DOFs
@@ -269,9 +268,19 @@ pub(in crate::pneumos) fn modal_stiffness(
         add_cross(&mut local, dm, dhv, weight * mat.coupling);
         let hoop_difference = linear(dr, 1.0, dv, -n);
         let hoop_weight = weight * mat.hoop / (12.0 * radius_ref * radius_ref); // [N/m] coefficient of hoop strain-difference stiffness
-        add_outer(&mut local, hoop_difference, hoop_difference, hoop_weight);
+        add_outer(
+            &mut local,
+            hoop_difference,
+            hoop_difference,
+            hoop_weight,
+        );
         add_outer(&mut local, dr, dr, -hoop_weight);
-        add_outer(&mut local, dv, dv, radius_ref * meridian_force / ds);
+        add_outer(
+            &mut local,
+            dv,
+            dv,
+            radius_ref * meridian_force / ds,
+        );
 
         for xi in points {
             let r = a[0] + xi * d_r; // [m] radius at the quadrature location
@@ -280,10 +289,21 @@ pub(in crate::pneumos) fn modal_stiffness(
             let azimuth = linear(v0, 1.0 - xi, v1, xi);
             let angular_r = linear(radial, n, azimuth, -1.0); // [-] radial angular-gradient shape operator
             let angular_y = axial.map(|v| n * v); // [-] axial angular-gradient shape operator
-            let slip = linear(linear(radial, t_r, axial, t_y), n / r, azimuth, -t_r / r); // [1/m] angular part of the in-plane shear operator
+            let slip = linear(
+                linear(radial, t_r, axial, t_y),
+                n / r,
+                azimuth,
+                -t_r / r,
+            ); // [1/m] angular part of the in-plane shear operator
             let shear_strain = linear(dv, 1.0 / ds, slip, 1.0); // [1/m] in-plane shear-strain operator per nodal displacement
-            let curvature = linear(angular_r, n * t_y / (r * r), angular_y, -n * t_r / (r * r)); // [1/m²] bending-curvature operator per nodal displacement
-            let twist = linear( // [1/m²] twist-curvature operator per nodal displacement
+            let curvature = linear(
+                angular_r,
+                n * t_y / (r * r),
+                angular_y,
+                -n * t_r / (r * r),
+            ); // [1/m²] bending-curvature operator per nodal displacement
+            let twist = linear(
+                // [1/m²] twist-curvature operator per nodal displacement
                 hoop_difference,
                 2.0 * t_y / (ds * r),
                 dy,
@@ -302,15 +322,30 @@ pub(in crate::pneumos) fn modal_stiffness(
                 curvature,
                 thickness_factor * mat.hoop,
             );
-            add_outer(&mut local, twist, twist, thickness_factor * mat.shear);
+            add_outer(
+                &mut local,
+                twist,
+                twist,
+                thickness_factor * mat.shear,
+            );
             let hoop_geometric = 0.5 * ds_ref * hoop_force / r; // [N/m] geometric stiffness coefficient from hoop prestress
             add_outer(&mut local, angular_r, angular_r, hoop_geometric);
             add_outer(&mut local, angular_y, angular_y, hoop_geometric);
 
             // Circumferential contribution to the second variation of -pV.
             // The meridional contribution is already in section.tangent.
-            add_outer(&mut local, azimuth, azimuth, -0.5 * pressure * d_y);
-            add_cross(&mut local, radial, azimuth, 0.5 * pressure * n * d_y);
+            add_outer(
+                &mut local,
+                azimuth,
+                azimuth,
+                -0.5 * pressure * d_y,
+            );
+            add_cross(
+                &mut local,
+                radial,
+                azimuth,
+                0.5 * pressure * n * d_y,
+            );
             add_cross(&mut local, azimuth, dy, 0.25 * pressure * n * r);
             add_cross(
                 &mut local,
@@ -406,7 +441,10 @@ mod tests {
                         let (basic, addition) = if load == 0 {
                             (mean, warp * 0.5 * (3.0 * eta * eta - 1.0))
                         } else {
-                            (mean * y, warp * b * 0.5 * eta * (5.0 * eta * eta - 3.0))
+                            (
+                                mean * y,
+                                warp * b * 0.5 * eta * (5.0 * eta * eta - 3.0),
+                            )
                         };
                         let w = weight * (yb - ya) * 0.5;
                         energy[0] += w * (exact - basic).powi(2);
@@ -416,9 +454,7 @@ mod tests {
                 }
                 let before = (energy[0] / energy[2]).sqrt();
                 let after = (energy[1] / energy[2]).sqrt();
-                println!(
-                    "mode {harmonic}, load {load}: width reconstruction {before:.5} -> {after:.5}"
-                );
+                println!("mode {harmonic}, load {load}: width reconstruction {before:.5} -> {after:.5}");
                 assert!(after < before);
             }
         }

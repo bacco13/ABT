@@ -16,10 +16,7 @@ pub(crate) fn supported(count: usize) -> bool {
 
 pub(super) enum AdaptiveMesh<V> {
     Symmetric([V; HALF + 1]),
-    Compact {
-        edges: [V; PANELS + 1],
-        count: usize,
-    },
+    Compact { edges: [V; PANELS + 1], count: usize },
 }
 
 impl<V: Scalar> AdaptiveMesh<V> {
@@ -109,7 +106,9 @@ mod tests {
             for edges in [
                 slow,
                 fast,
-                AdaptiveMesh::new(100.0, 0.0, count).fractions().collect(),
+                AdaptiveMesh::new(100.0, 0.0, count)
+                    .fractions()
+                    .collect(),
             ] {
                 assert_eq!(edges[0], 0.0);
                 assert_eq!(edges[count], 1.0);

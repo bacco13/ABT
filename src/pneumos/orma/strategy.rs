@@ -104,24 +104,20 @@ impl FootprintChoice {
         };
         // Free-arc construction uses its own pressure law. The old flag
         // is intentionally ignored there, even when explicitly enabled.
-        let projection = if (coupled || setup.get("use_projected_shell_pressure", 0.0) >= 0.5)
-            && !(ring && natural)
-        {
-            assert!(
-                natural,
-                "projected shell pressure requires construction geometry"
-            );
-            ProjectionChoice::Projected {
-                coupled,
-                roll: setup.get("use_shell_contact_roll", 0.0) >= 0.5,
-            }
-        } else {
-            ProjectionChoice::Membrane
-        };
-        Self {
-            geometry,
-            projection,
-        }
+        let projection =
+            if (coupled || setup.get("use_projected_shell_pressure", 0.0) >= 0.5) && !(ring && natural) {
+                assert!(
+                    natural,
+                    "projected shell pressure requires construction geometry"
+                );
+                ProjectionChoice::Projected {
+                    coupled,
+                    roll: setup.get("use_shell_contact_roll", 0.0) >= 0.5,
+                }
+            } else {
+                ProjectionChoice::Membrane
+            };
+        Self { geometry, projection }
     }
 }
 
@@ -159,7 +155,9 @@ impl GeometryChoice {
         match self {
             Self::Geometric => FootprintStrategy::Geometric,
             Self::PrescribedRing => {
-                let foundation = setup.get("ring_patch_foundation", 20.0e6).max(1.0);
+                let foundation = setup
+                    .get("ring_patch_foundation", 20.0e6)
+                    .max(1.0);
                 let casing = (setup.get("ring_patch_casing_section", 0.0) >= 0.5).then(|| {
                     Casing {
                         bead_radius: setup.get("casing_bead_radius", 0.0),
@@ -169,7 +167,9 @@ impl GeometryChoice {
                             .get("casing_ply_angle_deg", 50.0)
                             .clamp(0., 90.)
                             .to_radians(),
-                        ply_thickness: setup.get("casing_ply_thickness", 0.00045).max(1.0e-9),
+                        ply_thickness: setup
+                            .get("casing_ply_thickness", 0.00045)
+                            .max(1.0e-9),
                         fibre_modulus: setup.get("casing_ply_e1", 1.2e9).max(1.),
                         transverse_modulus: setup.get("casing_ply_e2", 35.0e6).max(1.),
                         shear_modulus: setup.get("casing_ply_g12", 12.0e6).max(1.),
@@ -194,8 +194,7 @@ impl GeometryChoice {
                     NaturalConstruction::from_setup(setup, section.radius - section.inflated[0][0]);
                 FootprintStrategy::NaturalRing(NaturalRingSupport {
                     casing: section.radial_foundation,
-                    tension_per_pa_and_width: section.hoop_tension
-                        / (section.pressure * section.belt_width),
+                    tension_per_pa_and_width: section.hoop_tension / (section.pressure * section.belt_width),
                     mass_per_area: 2.0 * construction.belt.thickness * construction.belt.density,
                     boundary,
                 })
@@ -205,8 +204,9 @@ impl GeometryChoice {
                     let section = natural.expect("construction membrane requires a construction");
                     let tread = section.radius - section.inflated[0][0];
                     let construction = NaturalConstruction::from_setup(setup, tread);
-                    let extra_foundation =
-                        setup.get("membrane_extra_normal_foundation", 0.0).max(0.0);
+                    let extra_foundation = setup
+                        .get("membrane_extra_normal_foundation", 0.0)
+                        .max(0.0);
                     ConstructionFootprintSupport::new(
                         section,
                         &construction,
@@ -290,13 +290,12 @@ impl ConstructionFootprintSupport {
         if let Ok(rotating) = construction.solve_at_spin(section.pressure, PROBE_OMEGA) {
             let spin_squared = PROBE_OMEGA * PROBE_OMEGA; // [rad²/s²] squared angular speed
             support.radius_rate = (rotating.radius - section.radius) / spin_squared;
-            support.half_width_rate =
-                0.5 * (rotating.belt_width - section.belt_width) / spin_squared;
+            support.half_width_rate = 0.5 * (rotating.belt_width - section.belt_width) / spin_squared;
             support.crown_rate =
                 std::array::from_fn(|i| (rotating.crown[i] - section.crown[i]) / spin_squared);
             if let ConstructionReaction::Casing { spin_rate, .. } = &mut support.reaction {
-                *spin_rate = (rotating.radial_casing_material - section.radial_casing_material)
-                    / spin_squared;
+                *spin_rate =
+                    (rotating.radial_casing_material - section.radial_casing_material) / spin_squared;
             }
         }
         Some(support)
@@ -328,7 +327,10 @@ mod tests {
     /// Regression check: resolves legacy footprint modes and precedence.
     #[test]
     fn resolves_legacy_footprint_modes_and_precedence() {
-        assert_eq!(select(false, 8, &[]).geometry, GeometryChoice::Geometric);
+        assert_eq!(
+            select(false, 8, &[]).geometry,
+            GeometryChoice::Geometric
+        );
         assert_eq!(
             select(false, 8, &[("use_tensioned_ring_patch", 1.)]).geometry,
             GeometryChoice::PrescribedRing
@@ -442,10 +444,7 @@ mod tests {
             (
                 true,
                 8,
-                &[
-                    ("use_clt_bending_patch", 1.),
-                    ("use_tensioned_ring_patch", 1.),
-                ],
+                &[("use_clt_bending_patch", 1.), ("use_tensioned_ring_patch", 1.)],
             ),
         ];
         for &(natural, rows, flags) in incompatible {

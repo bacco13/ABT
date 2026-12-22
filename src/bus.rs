@@ -68,12 +68,12 @@ impl<M: ModelType> Default for WorldData<M> {
 
 #[derive(Debug, Default, DeriveBusData)]
 pub struct TyreThermalData<M: ModelType> {
-    pub t: [M::Value; TREAD_NODES], // [K] depth-major rubber and belt states
+    pub t: [M::Value; TREAD_NODES],     // [K] depth-major rubber and belt states
     pub t_dot: [M::Value; TREAD_NODES], // [K/s] depth-major temperature rates
-    pub gas_temperature: M::Value,  // [K] cavity gas state
-    pub gas_temperature_dot: M::Value, // [K/s] cavity gas rate
-    pub rim_temperature: M::Value,  // [K] rim state
-    pub rim_temperature_dot: M::Value, // [K/s] rim rate
+    pub gas_temperature: M::Value,      // [K] cavity gas state
+    pub gas_temperature_dot: M::Value,  // [K/s] cavity gas rate
+    pub rim_temperature: M::Value,      // [K] rim state
+    pub rim_temperature_dot: M::Value,  // [K/s] rim rate
     /// Area-mean local surface rise at the entries of rolling contact panels [K].
     pub contact_mean_temperature_rise: M::Value, // [K] Area-mean local surface rise at the entries of rolling contact panels
     /// Maximum local surface rise over all rib passages [K].
@@ -124,9 +124,9 @@ pub struct TyreData<M: ModelType> {
     pub contact: M::Value,              // [-] contact indicator
 
     // Ground plane under this wheel in world coordinates.
-    pub ground_x: M::Value, // [m] ground-plane reference world X
-    pub ground_y: M::Value, // [m] ground-plane reference world Y
-    pub ground_z: M::Value, // [m] effective road height
+    pub ground_x: M::Value,   // [m] ground-plane reference world X
+    pub ground_y: M::Value,   // [m] ground-plane reference world Y
+    pub ground_z: M::Value,   // [m] effective road height
     pub ground_n_x: M::Value, // [-] world X component of the unit road normal
     pub ground_n_y: M::Value, // [-] world Y component of the unit road normal
     pub ground_n_z: M::Value, // [-] world Z component of the unit road normal
@@ -205,9 +205,9 @@ pub struct TyreData<M: ModelType> {
     pub m_x: M::Value,                       // [N m] overturning moment about the hub
     /// Resisting wheel-axis torque from the two camber-spin slip gradients [N m].
     pub m_camber_spin: M::Value, // [N m] Resisting wheel-axis torque from the two camber-spin slip gradients
-    pub m_rolling: M::Value,      // [N m] rolling resistance moment
-    pub mux: M::Value,            // [-] effective longitudinal friction coefficient
-    pub muy: M::Value,            // [-] effective lateral friction coefficient
+    pub m_rolling: M::Value,                 // [N m] rolling resistance moment
+    pub mux: M::Value,                       // [-] effective longitudinal friction coefficient
+    pub muy: M::Value,                       // [-] effective lateral friction coefficient
     /// Pressure-weighted friction coefficient on sliding tread panels.
     pub mu_sliding: M::Value, // [-] load-weighted friction on sliding panels
     /// Fraction of the tread passage's normal load carried by sliding panels.
@@ -218,7 +218,7 @@ pub struct TyreData<M: ModelType> {
     pub f_z_suspension: M::Value, // [N] suspension force at the wheel
 
     // Inflation and contact patch.
-    pub inflation_pressure: M::Value, // [Pa] tyre inflation gauge pressure
+    pub inflation_pressure: M::Value,     // [Pa] tyre inflation gauge pressure
     pub inflation_pressure_dot: M::Value, // [Pa/s] pressure rate at fixed gas mass and volume
     pub thermal: TyreThermalData<M>,
     /// Evaluated contact-patch width divided by its centreline length.
@@ -275,9 +275,9 @@ pub struct TyreData<M: ModelType> {
     /// Instantaneous tread-passage force targets (N) and moment target (N m).
     pub f_x_brush: M::Value, // [N] longitudinal brush force target
     pub f_y_brush: M::Value,           // [N] lateral brush force target
-    pub friction_capacity: M::Value, // [N] integrated local mu*p capacity shared by brush and force limiter
-    pub m_z_brush: M::Value,         // [N m] brush aligning moment target
-    pub m_z_yaw_brush: M::Value,     // [N m] TreadSim Mzprime driving carcass yaw
+    pub friction_capacity: M::Value,   // [N] integrated local mu*p capacity shared by brush and force limiter
+    pub m_z_brush: M::Value,           // [N m] brush aligning moment target
+    pub m_z_yaw_brush: M::Value,       // [N m] TreadSim Mzprime driving carcass yaw
 
     // Belt / structural deflections.
     pub belt_deflection_lateral: M::Value, // [m] lateral belt deflection at patch center

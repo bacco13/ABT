@@ -8,9 +8,7 @@ type Fast = Passive<f64>;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let base = ConfigurationParser::from_json(&std::fs::read_to_string("setup_01.json")?)?;
-    for modulus in [
-        250_000.0, 350_000.0, 400_000.0, 450_000.0, 500_000.0, 600_000.0,
-    ] {
+    for modulus in [250_000.0, 350_000.0, 400_000.0, 450_000.0, 500_000.0, 600_000.0] {
         let mut setup = base.clone();
         setup.set("tyres.fl.compound_shear_modulus", modulus); // [Pa] reference shear modulus
         let mut tyre = Tyre::new(Corner::FrontLeft);

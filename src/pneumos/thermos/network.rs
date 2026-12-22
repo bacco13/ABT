@@ -29,7 +29,10 @@ impl<const N: usize> ThermalNetwork<N> {
 
     /// Add a conservative link. A zero conductance represents insulation.
     pub(super) fn connect(&mut self, from: usize, to: usize, conductance: f64) {
-        assert!(from < N && to < N && from != to, "invalid thermal link");
+        assert!(
+            from < N && to < N && from != to,
+            "invalid thermal link"
+        );
         if conductance > 0.0 {
             self.links.push(Link {
                 from,
@@ -71,6 +74,9 @@ mod tests {
         // from outside the network and the insulated node receives none.
         let rates = network.rates(&[300.0, 310.0, 350.0], [6.0, 0.0, 0.0]);
         assert_eq!(rates, [18.0, -7.5, 0.0]);
-        assert_eq!(2.0 * rates[0] + 4.0 * rates[1] + 8.0 * rates[2], 6.0);
+        assert_eq!(
+            2.0 * rates[0] + 4.0 * rates[1] + 8.0 * rates[2],
+            6.0
+        );
     }
 }

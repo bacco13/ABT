@@ -100,8 +100,7 @@ mod tests {
         let e = 0.002;
         let value = tangential_energy::<Fast>([k * e, 0.0], [e, 0.0], [0.0, 0.0], k, true, 1.0);
         assert!((value - k * e * e / 6.0).abs() < 1e-12);
-        let (distance, work) =
-            sliding_work::<Fast>(true, 0.001, 2.0e5, [0.0; 2], [0.0; 2], [0.0; 2]);
+        let (distance, work) = sliding_work::<Fast>(true, 0.001, 2.0e5, [0.0; 2], [0.0; 2], [0.0; 2]);
         assert_eq!(distance, 0.001);
         assert_eq!(work, 200.0);
     }

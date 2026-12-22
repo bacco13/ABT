@@ -6,9 +6,7 @@ use std::{error::Error, fs, io::Write, path::PathBuf};
 use fabrica::{Bus, ConfigurationParser, Passive};
 use pneumos::{
     bus::{Corner, VehicleBus},
-    tyre::{
-        BeltInput, Legacy, NaturalShape, StructuralModel, Tyre, TyreEquilibriumSolver, TyreVariant,
-    },
+    tyre::{BeltInput, Legacy, NaturalShape, StructuralModel, Tyre, TyreEquilibriumSolver, TyreVariant},
 };
 
 type Fast = Passive<f64>;
@@ -69,8 +67,10 @@ impl<V: TyreVariant<Structure = StructuralModel>> Rig<V> {
         camber_deg: f64,
         seed: [f64; 3],
     ) -> Result<Sample> {
-        let v =
-            self.speed.hypot(self.tyre.structural.standstill_speed) * alpha_deg.to_radians().tan();
+        let v = self
+            .speed
+            .hypot(self.tyre.structural.standstill_speed)
+            * alpha_deg.to_radians().tan();
         let data = self.bus.data_mut();
         data.chassis.u = self.speed;
         let corner = self.tyre.corner();
@@ -92,7 +92,10 @@ impl<V: TyreVariant<Structure = StructuralModel>> Rig<V> {
         let tyre = self.bus.data().tyres.at(corner);
         let loads = [tyre.f_x, tyre.f_y, tyre.m_z];
         if !loads.iter().all(|f| f.is_finite()) || (tyre.f_z - fz).abs() > 1e-7 {
-            return Err(format!("invalid loads at Fz={fz} N, alpha={alpha_deg} deg, kappa={kappa}, camber={camber_deg} deg").into());
+            return Err(format!(
+                "invalid loads at Fz={fz} N, alpha={alpha_deg} deg, kappa={kappa}, camber={camber_deg} deg"
+            )
+            .into());
         }
         Ok(Sample {
             state: [tyre.dx, tyre.dy, tyre.dtheta],
@@ -112,19 +115,14 @@ impl<V: TyreVariant<Structure = StructuralModel>> Rig<V> {
                 .iter()
                 .take(8)
                 .enumerate()
-                .fold(0, |mask, (i, &force)| mask | (u8::from(force > 1e-8) << i)),
+                .fold(0, |mask, (i, &force)| {
+                    mask | (u8::from(force > 1e-8) << i)
+                }),
         })
     }
     /// Steady wheel with zero applied drive and brake torque. The small
     /// scalar solve belongs to the test rig; vehicle omega remains a state.
-    fn free_roll(
-        &mut self,
-        fz: f64,
-        alpha: f64,
-        camber: f64,
-        seed: [f64; 3],
-        kappa: f64,
-    ) -> Result<Sample> {
+    fn free_roll(&mut self, fz: f64, alpha: f64, camber: f64, seed: [f64; 3], kappa: f64) -> Result<Sample> {
         let mut point = self.solve(fz, alpha, kappa, camber, seed)?;
         let mut previous = point;
         let mut step = 0.0002;
@@ -141,10 +139,7 @@ impl<V: TyreVariant<Structure = StructuralModel>> Rig<V> {
             previous = point;
             point = self.solve(fz, alpha, point.kappa + step, camber, point.state)?;
         }
-        Err(
-            format!("no wheel equilibrium at Fz={fz} N, alpha={alpha} deg, camber={camber} deg")
-                .into(),
-        )
+        Err(format!("no wheel equilibrium at Fz={fz} N, alpha={alpha} deg, camber={camber} deg").into())
     }
 }
 
@@ -177,7 +172,12 @@ fn force_curve<V: TyreVariant<Structure = StructuralModel>>(
     };
     write_sample(0.0, 0.0, Some(centre))?;
     for sign in [-1.0, 1.0] {
-        let coordinates = |i: usize| (sign * i as f64 * step[0], sign * i as f64 * step[1]);
+        let coordinates = |i: usize| {
+            (
+                sign * i as f64 * step[0],
+                sign * i as f64 * step[1],
+            )
+        };
         let mut seed = centre;
         let solve = |rig: &mut Rig<V>, alpha, kappa, seed: Sample| {
             if free_roll {
@@ -217,7 +217,10 @@ fn warp_sections<V: TyreVariant<Structure = StructuralModel>>(
     rig: &mut Rig<V>,
     csv: &mut impl Write,
 ) -> Result<()> {
-    writeln!(csv, "alpha_deg,x_m,y_m,axial_warp_m,lateral_warp_m,fx_N,fy_N,mz_structural_Nm,kappa,net_wheel_torque_Nm")?;
+    writeln!(
+        csv,
+        "alpha_deg,x_m,y_m,axial_warp_m,lateral_warp_m,fx_N,fy_N,mz_structural_Nm,kappa,net_wheel_torque_Nm"
+    )?;
     let mut seed = REST;
     let mut kappa = 0.0;
     for alpha in [0.0, 1.0, 2.0] {
@@ -233,8 +236,7 @@ fn warp_sections<V: TyreVariant<Structure = StructuralModel>>(
             tyre.inflation_pressure * tyre.r * structure.belt_width,
             |reference| tyre.inflation_pressure * (reference.hoop_tension / reference.pressure),
         );
-        let mass_per_length =
-            structure.belt_density * structure.belt_width * structure.belt_thickness;
+        let mass_per_length = structure.belt_density * structure.belt_width * structure.belt_thickness;
         let fy = tyre.k_lateral_effective * tyre.dy;
         let yaw = tyre.k_torsional * tyre.dtheta;
         let profile = structure.treadsim_belt::<Fast>(BeltInput {
@@ -254,7 +256,11 @@ fn warp_sections<V: TyreVariant<Structure = StructuralModel>>(
             for j in -40..=40 {
                 let y = f64::from(j) * half_width / 40.0;
                 let [u, v] = profile.warp_displacement(x, y);
-                writeln!(csv, "{alpha},{x:.10},{y:.10},{u:.12e},{v:.12e},{:.9},{fy:.9},{yaw:.9},{kappa:.10},{:.9}", sample.loads[0], sample.net_torque)?;
+                writeln!(
+                    csv,
+                    "{alpha},{x:.10},{y:.10},{u:.12e},{v:.12e},{:.9},{fy:.9},{yaw:.9},{kappa:.10},{:.9}",
+                    sample.loads[0], sample.net_torque
+                )?;
             }
         }
     }
@@ -321,11 +327,13 @@ fn main() -> Result<()> {
     let speed = speed_kph / 3.6;
     if report {
         export::<NaturalShape>(&out, &json, speed, corner, true, |tyre, data| {
-            tyre.contact_patch.tensioned_ring_outline::<Fast>(data, 320)
+            tyre.contact_patch
+                .tensioned_ring_outline::<Fast>(data, 320)
         })
     } else {
         export::<Legacy>(&out, &json, speed, corner, false, |tyre, data| {
-            tyre.contact_patch.tensioned_ring_outline::<Fast>(data, 320)
+            tyre.contact_patch
+                .tensioned_ring_outline::<Fast>(data, 320)
         })
     }
 }
@@ -372,13 +380,22 @@ fn export<V: TyreVariant<Structure = StructuralModel>>(
                 section.inflated[0][0] - radius
             )?;
         }
-        let mut contours =
-            std::io::BufWriter::new(fs::File::create(out.join("footprint_outline.csv"))?);
+        let mut contours = std::io::BufWriter::new(fs::File::create(
+            out.join("footprint_outline.csv"),
+        )?);
         footprint_outlines(&mut rig, &mut contours, outline)?;
         contours.flush()?;
     }
     for load in LOADS {
-        force_curve(&mut rig, &mut forces, "lateral", load, 0.0, [0.1, 0.0], 120)?;
+        force_curve(
+            &mut rig,
+            &mut forces,
+            "lateral",
+            load,
+            0.0,
+            [0.1, 0.0],
+            120,
+        )?;
         force_curve(
             &mut rig,
             &mut forces,
@@ -401,8 +418,7 @@ fn export<V: TyreVariant<Structure = StructuralModel>>(
         )?;
     }
     if report {
-        let mut peak_curves =
-            std::io::BufWriter::new(fs::File::create(out.join("peak_sweeps.csv"))?);
+        let mut peak_curves = std::io::BufWriter::new(fs::File::create(out.join("peak_sweeps.csv"))?);
         writeln!(peak_curves, "{FORCE_HEADER}")?;
         for load in (1000..=12_000).step_by(500).map(f64::from) {
             force_curve(
@@ -427,7 +443,9 @@ fn export<V: TyreVariant<Structure = StructuralModel>>(
         peak_curves.flush()?;
         return Ok(());
     }
-    let mut warp = std::io::BufWriter::new(fs::File::create(out.join("warp_displacements.csv"))?);
+    let mut warp = std::io::BufWriter::new(fs::File::create(
+        out.join("warp_displacements.csv"),
+    )?);
     warp_sections(&mut rig, &mut warp)?;
     warp.flush()?;
     Ok(())

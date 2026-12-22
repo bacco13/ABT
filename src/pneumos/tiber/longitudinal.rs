@@ -20,8 +20,9 @@ impl LongitudinalCompliance {
     /// pressure and zero spin. The modal tangent already includes belt
     /// extension and casing shear: no extra compliance is added.
     pub(super) fn from_shell(response: &[[f64; 3]]) -> Self {
-        let modes: [[f64; 3]; HARMONICS + 1] =
-            response.try_into().expect("longitudinal modal order");
+        let modes: [[f64; 3]; HARMONICS + 1] = response
+            .try_into()
+            .expect("longitudinal modal order");
         assert!(modes[0][2] > 0.0, "singular uniform shell twist");
         for &[rr, rv, vv] in &modes[1..] {
             assert!(
@@ -98,14 +99,15 @@ impl<V: Scalar> LongitudinalBelt<V> {
         let length = c(std::f64::consts::TAU) * radius; // [m] full belt circumference
         let inverse_radius = V::ONE / radius; // [1/m] reciprocal rolling radius
         let casing = casing_stiffness.max(V::ZERO); // [N/m] total longitudinal casing support stiffness
-        // The same chord angle advances every Fourier mode. Evaluate its
-        // fundamental once and generate the rest by the harmonic recurrence.
+                                                    // The same chord angle advances every Fourier mode. Evaluate its
+                                                    // fundamental once and generate the rest by the harmonic recurrence.
         let angle = inverse_radius * half_length; // [rad] contact or evaluation azimuth
         let cosine = angle.cos();
         let twice_cosine = cosine + cosine;
         let mut previous = [V::ZERO, V::ONE];
         let mut current = [angle.sin(), cosine];
-        let strain_modes = std::array::from_fn(|i| { // [-] even and odd longitudinal strain harmonic amplitudes
+        let strain_modes = std::array::from_fn(|i| {
+            // [-] even and odd longitudinal strain harmonic amplitudes
             let k = c((i + 1) as f64) * inverse_radius; // [1/m] circumferential harmonic wavenumber
             let [cosine, sine] = traction_harmonics(k * half_length, current);
             (previous, current) = (
@@ -146,7 +148,10 @@ impl<V: Scalar> LongitudinalBelt<V> {
             even_strain = even_strain + even * sine_now;
             odd_strain = odd_strain + odd * cosine_now;
             (sine_prev, sine_now) = (sine_now, twice_cosine * sine_now - sine_prev);
-            (cosine_prev, cosine_now) = (cosine_now, twice_cosine * cosine_now - cosine_prev);
+            (cosine_prev, cosine_now) = (
+                cosine_now,
+                twice_cosine * cosine_now - cosine_prev,
+            );
         }
         even_strain - direction * odd_strain
     }
@@ -164,13 +169,11 @@ fn traction_harmonics<V: Scalar>(z: V, [sine, cosine]: [V; 2]) -> [V; 2] {
         let cosine = V::ONE
             + z2 * (c(-0.1)
                 + z2 * (c(1.0 / 280.0)
-                    + z2 * (c(-1.0 / 15120.0)
-                        + z2 * (c(1.0 / 1330560.0) - z2 * c(1.0 / 172972800.0)))));
+                    + z2 * (c(-1.0 / 15120.0) + z2 * (c(1.0 / 1330560.0) - z2 * c(1.0 / 172972800.0)))));
         let sine = z
             * (c(-0.2)
                 + z2 * (c(1.0 / 70.0)
-                    + z2 * (c(-1.0 / 2520.0)
-                        + z2 * (c(1.0 / 166320.0) - z2 * c(1.0 / 17297280.0)))));
+                    + z2 * (c(-1.0 / 2520.0) + z2 * (c(1.0 / 166320.0) - z2 * c(1.0 / 17297280.0)))));
         [cosine, sine]
     } else {
         [

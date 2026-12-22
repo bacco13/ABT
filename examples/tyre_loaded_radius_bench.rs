@@ -1,10 +1,10 @@
 //! Compare the spring, direct shell contact and initialisation fit in release mode.
 use fabrica::{Bus, ConfigurationParser, ModelType, Passive, Tangent};
-use std::{hint::black_box, time::Instant};
 use pneumos::{
     bus::{Corner, TyreData, VehicleBus},
     tyre::{NaturalShape, Tyre},
 };
+use std::{hint::black_box, time::Instant};
 
 type F64 = Passive<f64>;
 type Ad = Tangent<f64, 8>;
@@ -170,7 +170,9 @@ fn curves() {
 }
 
 fn main() {
-    let stage = std::env::args().nth(1).unwrap_or_else(|| "timing".into());
+    let stage = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| "timing".into());
     if stage == "curves" {
         curves();
         return;

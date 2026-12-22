@@ -1,10 +1,10 @@
 //! Export contact patches at prescribed normal load. Pass --clt first to include the CLT footprint.
 use fabrica::{Bus, ConfigurationParser, ModelType, Passive, Tangent};
-use std::{hint::black_box, time::Instant};
 use pneumos::{
     bus::{Corner, VehicleBus},
     tyre::{ContactModel, NaturalShape, Tyre},
 };
+use std::{hint::black_box, time::Instant};
 
 type Fast = Passive<f64>;
 
@@ -40,7 +40,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for &(name, coupled, clt) in models {
             let mut setup = ConfigurationParser::from_json(include_str!("../setup_01.json"))?;
             let prefix = format!("tyres.{}", corner.name());
-            setup.set(&format!("{prefix}.use_coupled_shell_contact"), coupled);
+            setup.set(
+                &format!("{prefix}.use_coupled_shell_contact"),
+                coupled,
+            );
             setup.set(&format!("{prefix}.use_clt_bending_patch"), clt);
             setup.set(
                 &format!("{prefix}.inflation_pressure"),
@@ -59,17 +62,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     assert!(passage.is_none());
                     let passage = tyre.contact_patch.passage::<Fast>(data);
                     assert!(
-                        (passage.ribs.iter().map(|r| r.normal_force).sum::<f64>() - load).abs()
+                        (passage
+                            .ribs
+                            .iter()
+                            .map(|r| r.normal_force)
+                            .sum::<f64>()
+                            - load)
+                            .abs()
                             < 1e-7
                     );
                     for (i, rib) in passage.ribs.iter().enumerate() {
                         for j in 0..=120 {
                             let unit = (j as f64 - 60.0) / 60.0;
                             let x = 0.5 * rib.length * unit;
-                            let pressure = passage.resolved_pressure(i, x).unwrap_or_else(|| {
-                                rib.mean_contact_pressure()
-                                    * tyre.contact_patch.longitudinal_pressure().shape_at(unit)
-                            });
+                            let pressure = passage
+                                .resolved_pressure(i, x)
+                                .unwrap_or_else(|| {
+                                    rib.mean_contact_pressure()
+                                        * tyre
+                                            .contact_patch
+                                            .longitudinal_pressure()
+                                            .shape_at(unit)
+                                });
                             println!("{name},{axle},{camber},{load},{psi},{speed_kph},{},{},{},{i},{},{},{x},{pressure},{}",
                                 data.contact_patch_width, data.contact_patch_length, data.contact_patch_area,
                                 rib.center, rib.width, rib.normal_force);
@@ -82,7 +96,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn timing<M: ModelType<Scalar = f64>>(arithmetic: &str, models: &[(&str, f64, f64)]) -> Result<(), Box<dyn std::error::Error>> {
+fn timing<M: ModelType<Scalar = f64>>(
+    arithmetic: &str,
+    models: &[(&str, f64, f64)],
+) -> Result<(), Box<dyn std::error::Error>> {
     const REPEATS: usize = 250;
     for &(name, coupled, clt) in models {
         let mut setup = ConfigurationParser::from_json(include_str!("../setup_01.json"))?;

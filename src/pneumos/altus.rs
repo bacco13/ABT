@@ -105,7 +105,12 @@ impl AltusModel for AltusShell {
             "tyres.{} has the typed finite-shell loaded-radius model",
             setup.corner().name()
         );
-        *self = Self::new(setup, section, tread_thickness, ShellModel::Finite);
+        *self = Self::new(
+            setup,
+            section,
+            tread_thickness,
+            ShellModel::Finite,
+        );
     }
 
     /// Return the nonnegative geometric compression [m] and corresponding elastic normal force [N].
@@ -117,7 +122,11 @@ impl AltusModel for AltusShell {
         // The normal law is fitted upright. Project the road-to-hub
         // height back to the upright equivalent before evaluating it.
         let upright_height = data.r_loaded / data.camber.cos();
-        shell.evaluate(upright_height, data.inflation_pressure, data.omega)
+        shell.evaluate(
+            upright_height,
+            data.inflation_pressure,
+            data.omega,
+        )
     }
 }
 
@@ -133,7 +142,10 @@ impl AltusModel for AltusConfigured {
         section: Option<&NaturalSection>,
         tread_thickness: f64, // [m] tread thickness
     ) {
-        let mode = match setup.get_string("loaded_radius_model", "spring").as_str() {
+        let mode = match setup
+            .get_string("loaded_radius_model", "spring")
+            .as_str()
+        {
             "spring" => None,
             "shell" => Some(ShellModel::Finite),
             "shell_linear" => Some(ShellModel::LinearFit),
@@ -178,11 +190,7 @@ impl Default for Altus {
 
 impl Altus {
     /// Read the selected vertical-law setup and initialise any construction-dependent coefficients.
-    pub(crate) fn parametrise<M: ModelType>(
-        &mut self,
-        data: &mut TyreData<M>,
-        setup: &CornerSetup<'_>,
-    ) {
+    pub(crate) fn parametrise<M: ModelType>(&mut self, data: &mut TyreData<M>, setup: &CornerSetup<'_>) {
         let defaults = Self::default();
         self.k_z = setup.get("k_z", defaults.k_z).max(0.0); // [N/m] vertical stiffness
         self.c_z = setup.get("c_z", defaults.c_z).max(0.0); // [N s/m] vertical damping
@@ -202,11 +210,7 @@ impl Altus {
         // Wheel and corner velocities are upward-positive.
         // Retain the damper based on relative hub motion.
         data.dz_dot = -(data.w + data.w_corner - data.ground_rise); // [m/s] positive compression rate
-        data.contact = if data.dz > M::c(0.0) {
-            M::c(1.0)
-        } else {
-            M::c(0.0)
-        };
+        data.contact = if data.dz > M::c(0.0) { M::c(1.0) } else { M::c(0.0) };
         data.f_z = self.damped_force::<M>(data.dz, elastic_force, data.dz_dot);
     }
 
@@ -219,7 +223,11 @@ impl Altus {
         compression: M::Value,      // [m] unloaded minus loaded radius
         compression_rate: M::Value, // [m/s] positive compression velocity
     ) -> M::Value {
-        self.damped_force::<M>(compression, compression * M::c(self.k_z), compression_rate)
+        self.damped_force::<M>(
+            compression,
+            compression * M::c(self.k_z),
+            compression_rate,
+        )
     }
 
     /// Unilateral spring/damper contact with a smooth positive-part ramp.
@@ -229,8 +237,8 @@ impl Altus {
     /// No tensile normal force is allowed after lift-off.
     fn damped_force<M: ModelType>(
         &self,
-        compression: M::Value, // [m] normal geometric indentation
-        elastic_force: M::Value, // [N] elastic normal support before damping
+        compression: M::Value,      // [m] normal geometric indentation
+        elastic_force: M::Value,    // [N] elastic normal support before damping
         compression_rate: M::Value, // [m/s] normal compression velocity
     ) -> M::Value {
         let raw_force = elastic_force + compression_rate * M::c(self.c_z); // [N] elastic plus damping force before unilateral limit

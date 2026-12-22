@@ -81,7 +81,10 @@ impl FiniteContact {
                     let sign = if axis == 1 { -1.0 } else { 1.0 };
                     [
                         (3 * i + axis, 1.0),
-                        (3 * mirror + axis, if i == mirror { 0.0 } else { sign }),
+                        (
+                            3 * mirror + axis,
+                            if i == mirror { 0.0 } else { sign },
+                        ),
                     ]
                 };
                 for (row, &(i, axis_i)) in indices.iter().enumerate() {
@@ -108,8 +111,8 @@ impl FiniteContact {
         let radians = (0..QUADRATURE)
             .map(|i| {
                 let spacing = PI / (QUADRATURE - 1) as f64; // [rad] azimuthal quadrature spacing
-                // Full azimuth and full meridian from their mirror halves,
-                // together with the meridian Gauss weight of 1/2.
+                                                            // Full azimuth and full meridian from their mirror halves,
+                                                            // together with the meridian Gauss weight of 1/2.
                 let weight = if i == 0 || i + 1 == QUADRATURE {
                     spacing
                 } else {
@@ -119,12 +122,20 @@ impl FiniteContact {
             })
             .collect();
         let road = (0..ROAD_STATIONS)
-            .map(|i| Angle::new(ROAD_SPAN * i as f64 / (ROAD_STATIONS - 1) as f64, 0.0))
+            .map(|i| {
+                Angle::new(
+                    ROAD_SPAN * i as f64 / (ROAD_STATIONS - 1) as f64,
+                    0.0,
+                )
+            })
             .collect::<Vec<_>>();
         let tread = section.radius - section.inflated[0][0]; // [m] tread offset above structural meridian
         let mut gap = Vec::with_capacity(road.len() * centre); // [m] signed road clearance or penetration
         for angle in &road {
-            for (j, node) in meridian.inflated[centre..2 * centre].iter().enumerate() {
+            for (j, node) in meridian.inflated[centre..2 * centre]
+                .iter()
+                .enumerate()
+            {
                 let radius = node[0] // [m] physical radius
                     + if j <= section.shoulder_index {
                         tread
@@ -155,7 +166,14 @@ impl FiniteContact {
         let mut penalty = 2.0e6; // [N/m] contact-penalty stiffness
         for iteration in 0..30 {
             let stationarity = minimise::minimise(&mut state.displacement, |x, gradient| {
-                self.objective(x, &state.reaction, penalty, load, gradient, &mut field)
+                self.objective(
+                    x,
+                    &state.reaction,
+                    penalty,
+                    load,
+                    gradient,
+                    &mut field,
+                )
             });
             self.road_residual(&mut field, &state.displacement, &mut residual);
             let mut force = 0.0; // [N] sum of the nonnegative road reactions
@@ -169,10 +187,7 @@ impl FiniteContact {
                 overlap = overlap.max(gap);
                 force += *r;
             }
-            if overlap < 7.0e-6
-                && active_gap < 14.0e-6
-                && (force - load).abs() < 6.0
-                && stationarity < 0.065
+            if overlap < 7.0e-6 && active_gap < 14.0e-6 && (force - load).abs() < 6.0 && stationarity < 0.065
             {
                 return Ok(state.displacement[count - 1] * HEIGHT_SCALE);
             }
@@ -190,11 +205,13 @@ impl FiniteContact {
         x: &[f64],
         reaction: &[f64],
         penalty: f64, // [N/m] contact-penalty stiffness
-        load: f64, // [N] imposed force from the wheel on the road
+        load: f64,    // [N] imposed force from the wheel on the road
         gradient: &mut [f64],
         field: &mut Field,
     ) -> f64 {
-        let (height_parameter, x) = x.split_last().expect("finite shell needs a height");
+        let (height_parameter, x) = x
+            .split_last()
+            .expect("finite shell needs a height");
         let (d_height, gradient) = gradient
             .split_last_mut()
             .expect("finite shell needs a height");
@@ -223,8 +240,7 @@ impl FiniteContact {
             let offset = k * free_nodes;
             for j in 0..free_nodes {
                 let [r, _, v] = field.u[j];
-                let signed =
-                    compression - self.gap[offset + j] + r * angle.cosine[1] - v * angle.sine[1];
+                let signed = compression - self.gap[offset + j] + r * angle.cosine[1] - v * angle.sine[1];
                 let old = reaction[offset + j];
                 let trial = old + penalty * signed;
                 if trial > 0.0 {
@@ -250,12 +266,20 @@ impl FiniteContact {
     /// Evaluate signed penetration [m] at the road stations from the current displacement and
     /// height.
     fn road_residual(&self, field: &mut Field, x: &[f64], residual: &mut [f64]) {
-        let (height_parameter, x) = x.split_last().expect("finite shell needs a height");
+        let (height_parameter, x) = x
+            .split_last()
+            .expect("finite shell needs a height");
         let compression = height_parameter * HEIGHT_SCALE; // [m] vertical indentation
         field.unwhiten(x, &self.lower);
         for (k, angle) in self.road.iter().enumerate() {
             field.forward(angle, false);
-            for (j, [r, _, v]) in field.u.iter().take(self.strips.len()).copied().enumerate() {
+            for (j, [r, _, v]) in field
+                .u
+                .iter()
+                .take(self.strips.len())
+                .copied()
+                .enumerate()
+            {
                 let i = k * self.strips.len() + j;
                 residual[i] = compression - self.gap[i] + r * angle.cosine[1] - v * angle.sine[1];
             }
@@ -358,7 +382,11 @@ impl Field {
 
     /// Accumulate the adjoint Fourier projection of nodal force/gradient into the modal channels.
     fn backward(&mut self, angle: &Angle, angular_derivative: bool) {
-        for (n, modal) in self.g_modal.chunks_exact_mut(self.nodes).enumerate() {
+        for (n, modal) in self
+            .g_modal
+            .chunks_exact_mut(self.nodes)
+            .enumerate()
+        {
             let c = angle.cosine[n];
             let s = -angle.sine[n];
             for (point, g) in modal.iter_mut().zip(&self.g_u) {
@@ -381,8 +409,8 @@ impl Field {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::shell::{ShellLoadedRadius, ShellModel};
+    use super::*;
     use crate::{
         bus::Corner,
         pneumos::{natural::NaturalConstruction, CornerSetup},
@@ -392,8 +420,7 @@ mod tests {
     /// Regression check: finite front agrees with independent shell reference.
     #[test]
     fn finite_front_agrees_with_independent_shell_reference() {
-        let parser =
-            ConfigurationParser::from_json(include_str!("../../../setup_01.json")).unwrap();
+        let parser = ConfigurationParser::from_json(include_str!("../../../setup_01.json")).unwrap();
         let setup = CornerSetup {
             parser: &parser,
             corner: Corner::FrontLeft,
@@ -415,18 +442,24 @@ mod tests {
     /// Regression check: two spin samples track the finite shell at road speeds.
     #[test]
     fn two_spin_samples_track_the_finite_shell_at_road_speeds() {
-        let parser =
-            ConfigurationParser::from_json(include_str!("../../../setup_01.json")).unwrap();
+        let parser = ConfigurationParser::from_json(include_str!("../../../setup_01.json")).unwrap();
         let pressure = 25.0 * 6894.757293168;
         for corner in [Corner::FrontLeft, Corner::RearLeft] {
-            let setup = CornerSetup { parser: &parser, corner };
+            let setup = CornerSetup {
+                parser: &parser,
+                corner,
+            };
             let construction = NaturalConstruction::from_setup(&setup, 0.003);
             let upright = construction.solve(pressure).unwrap();
             let fit = ShellLoadedRadius::new(&construction, &upright, ShellModel::Finite).unwrap();
             for speed in [150.0, 300.0] {
                 let omega = speed / (3.6 * upright.radius);
-                let spinning = construction.solve_at_spin(pressure, omega).unwrap();
-                let meridian = construction.contact_meridian_at_spin(&spinning, omega).unwrap();
+                let spinning = construction
+                    .solve_at_spin(pressure, omega)
+                    .unwrap();
+                let meridian = construction
+                    .contact_meridian_at_spin(&spinning, omega)
+                    .unwrap();
                 let shell = FiniteContact::new(&meridian, &spinning, omega).unwrap();
                 let mut state = State::default();
                 for load in [4000.0, 6000.0, 8000.0] {
@@ -444,7 +477,10 @@ mod tests {
                         }
                     }
                     let error_mm = (0.5 * (lo + hi) - reference_height).abs() * 1000.0;
-                    eprintln!("{} {speed} km/h {load} N: {error_mm:.4} mm", corner.name());
+                    eprintln!(
+                        "{} {speed} km/h {load} N: {error_mm:.4} mm",
+                        corner.name()
+                    );
                     assert!(error_mm < 0.25);
                 }
             }

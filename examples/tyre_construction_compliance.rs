@@ -26,7 +26,10 @@ fn config(legacy: bool, ring: bool) -> ConfigurationParser {
     })
     .expect("valid example setup");
     setup.set("tyres.fl.inflation_pressure", PRESSURE);
-    setup.set("tyres.fl.use_tensioned_ring_patch", u8::from(ring).into());
+    setup.set(
+        "tyres.fl.use_tensioned_ring_patch",
+        u8::from(ring).into(),
+    );
     // Keep the original footprint for this historical bending comparison.
     setup.set("tyres.fl.use_load_closed_footprint", 0.0);
     setup.set("tyres.fl.use_membrane_casing_patch", 0.0);
@@ -94,7 +97,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut bus = Bus::new::<Fast>(VehicleBus::<Fast>::default());
             let mut setup = config(case.legacy, case.ring);
             if case.unscaled {
-                setup.set("tyres.fl.construction.belt.bending_rigidity_factor", 1.0);
+                setup.set(
+                    "tyres.fl.construction.belt.bending_rigidity_factor",
+                    1.0,
+                );
             }
             tyre.parametrise(&mut bus, &setup);
             let natural_ei = tyre.structural.belt_bending_rigidity();
@@ -107,8 +113,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 // Diagnostic overrides only. Keep the brush axial rigidity,
                 // natural shape and reference hoop force fixed while changing EI.
                 tyre.structural.belt_bending_rigidity_factor *= actual_ei / natural_ei;
-                tyre.structural.k_lateral =
-                    8.0 * actual_ei * (actual_kw / (4.0 * actual_ei)).powf(0.75);
+                tyre.structural.k_lateral = 8.0 * actual_ei * (actual_kw / (4.0 * actual_ei)).powf(0.75);
                 tyre.structural.k_lateral_pressure_slope = 0.0;
             }
             let mut forces = [0.0; 2];

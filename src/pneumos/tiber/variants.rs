@@ -68,12 +68,7 @@ pub trait TiberModel: Debug + Default {
     ) -> BeltProfile<M::Value>;
     /// Refresh rate lengths from the completed brush evaluation, before
     /// Limen forms its low-speed force targets. Weight [-] is one at rest.
-    fn update_relaxation_lengths<M: ModelType>(
-        &self,
-        _data: &mut TyreData<M>,
-        _low_speed_weight: M::Value,
-    ) {
-    }
+    fn update_relaxation_lengths<M: ModelType>(&self, _data: &mut TyreData<M>, _low_speed_weight: M::Value) {}
     /// Publish the carcass state derivatives [m/s, rad/s] using the shared relaxation law.
     fn dynamics<M: ModelType>(&self, data: &mut TyreData<M>);
 }
@@ -139,11 +134,7 @@ impl TiberModel for StructuralModel {
 
     /// Update rolling relaxation lengths [m] from adhesion and structural stiffness, if the
     /// selected rate law requires it.
-    fn update_relaxation_lengths<M: ModelType>(
-        &self,
-        data: &mut TyreData<M>,
-        low_speed_weight: M::Value,
-    ) {
+    fn update_relaxation_lengths<M: ModelType>(&self, data: &mut TyreData<M>, low_speed_weight: M::Value) {
         super::dynamics::update_lengths::<M>(self, data, low_speed_weight);
     }
 
@@ -183,7 +174,10 @@ enum ArcusInput {
 impl ArcusInput {
     /// Resolve the supported Arcus parameter formats to the same flexural-ring inputs.
     fn from_setup(setup: &CornerSetup<'_>) -> Self {
-        match setup.get_string("arcus.input", "laminate").as_str() {
+        match setup
+            .get_string("arcus.input", "laminate")
+            .as_str()
+        {
             "laminate" => Self::Laminate,
             "coefficients" => Self::Coefficients,
             mode => panic!(
@@ -213,8 +207,11 @@ impl CrownTiber for TiberRing {
                 self.shared.belt_thickness = 2.0 * belt.thickness;
                 self.shared.belt_e = hoop / self.shared.belt_thickness;
                 self.shared.belt_density = belt.density;
-                let factor =
-                    positive_setting(setup, "construction.belt.bending_rigidity_factor", 1.0);
+                let factor = positive_setting(
+                    setup,
+                    "construction.belt.bending_rigidity_factor",
+                    1.0,
+                );
                 assert!(
                     factor <= 1.0,
                     "construction.belt.bending_rigidity_factor must be in (0, 1]"
@@ -234,8 +231,11 @@ impl CrownTiber for TiberRing {
                 self.shared.belt_density = density;
                 self.shared.belt_e = ea / (width * thickness);
                 self.bending_rigidity = ei;
-                self.radial_rigidity =
-                    positive_setting(setup, "arcus.radial_ei", ea * thickness.powi(2) / 12.0);
+                self.radial_rigidity = positive_setting(
+                    setup,
+                    "arcus.radial_ei",
+                    ea * thickness.powi(2) / 12.0,
+                );
             }
         }
     }
@@ -286,16 +286,13 @@ impl TiberModel for TiberRing {
         corner: Corner,
         ring: RingCompliance<M::Value>,
     ) -> BeltProfile<M::Value> {
-        self.shared.update_contact_profile::<M>(data, corner, &ring)
+        self.shared
+            .update_contact_profile::<M>(data, corner, &ring)
     }
 
     /// Update rolling relaxation lengths [m] from adhesion and structural stiffness, if the
     /// selected rate law requires it.
-    fn update_relaxation_lengths<M: ModelType>(
-        &self,
-        data: &mut TyreData<M>,
-        low_speed_weight: M::Value,
-    ) {
+    fn update_relaxation_lengths<M: ModelType>(&self, data: &mut TyreData<M>, low_speed_weight: M::Value) {
         super::dynamics::update_lengths::<M>(&self.shared, data, low_speed_weight);
     }
 
@@ -343,8 +340,7 @@ impl CrownTiber for TiberLumped {
             );
         }
         self.shared.parametrise::<M>(data, setup);
-        self.torsional_stiffness =
-            setup.get("k_torsional", f64::NAN) * self.shared.torsional_stiffness_scale;
+        self.torsional_stiffness = setup.get("k_torsional", f64::NAN) * self.shared.torsional_stiffness_scale;
         let curvature_per_force = setup.get("belt_curvature_per_force", 0.0);
         assert!(
             curvature_per_force.is_finite() && curvature_per_force >= 0.0,
@@ -431,11 +427,7 @@ impl TiberModel for TiberLumped {
 
     /// Update rolling relaxation lengths [m] from adhesion and structural stiffness, if the
     /// selected rate law requires it.
-    fn update_relaxation_lengths<M: ModelType>(
-        &self,
-        data: &mut TyreData<M>,
-        low_speed_weight: M::Value,
-    ) {
+    fn update_relaxation_lengths<M: ModelType>(&self, data: &mut TyreData<M>, low_speed_weight: M::Value) {
         super::dynamics::update_lengths::<M>(&self.shared, data, low_speed_weight);
     }
 

@@ -12,9 +12,7 @@
 //! zero transition width for comparisons against the appendix.
 
 use super::compound::Compound;
-use super::contact_patch::{
-    ContactModel, ContactPassage, ContactPatch, ContactRib, LongitudinalPressure,
-};
+use super::contact_patch::{ContactModel, ContactPassage, ContactPatch, ContactRib, LongitudinalPressure};
 use super::structure::{BeltProfile, StructuralModel, StructureModel};
 use super::thermal::{ContactFlash, ContactHeat, RUBBER_LAYERS, WIDTH};
 use super::{parameters::PASSAGE_SPEED_EPSILON, CornerSetup};
@@ -77,9 +75,9 @@ pub struct BrushEnvironment<'a> {
 pub(crate) struct BrushSettings<'a> {
     pub compound: &'a Compound,
     pub pressure: &'a LongitudinalPressure,
-    pub adaptive_mesh: bool, // [-] use adaptive longitudinal brush mesh
+    pub adaptive_mesh: bool,    // [-] use adaptive longitudinal brush mesh
     pub yaw_arm_reduction: f64, // [-] longitudinal-traction yaw-arm correction factor
-    pub lateral_offset: f64, // [m] lateral moment-arm offset
+    pub lateral_offset: f64,    // [m] lateral moment-arm offset
 }
 
 impl BrushEnvironment<'_> {
@@ -120,13 +118,13 @@ struct ContactTemperatures<V> {
 /// integration used for the tyre resultants.
 #[derive(Debug, Clone, Copy)]
 pub struct BrushPanel<V> {
-    pub x: V, // [m] panel midpoint
-    pub y: V, // [m] rib centre in material tread coordinates
-    pub length: V, // [m] longitudinal panel length
-    pub width: V, // [m] lateral panel width
-    pub pressure: V, // [Pa] panel road-normal pressure
-    pub shear_x: V, // [Pa] longitudinal road-on-tread shear stress
-    pub shear_y: V, // [Pa] lateral road-on-tread shear stress
+    pub x: V,            // [m] panel midpoint
+    pub y: V,            // [m] rib centre in material tread coordinates
+    pub length: V,       // [m] longitudinal panel length
+    pub width: V,        // [m] lateral panel width
+    pub pressure: V,     // [Pa] panel road-normal pressure
+    pub shear_x: V,      // [Pa] longitudinal road-on-tread shear stress
+    pub shear_y: V,      // [Pa] lateral road-on-tread shear stress
     pub flattening_x: V, // [m] material transport correction at downstream edge
     pub flattening_y: V, // [m] material transport correction at downstream edge
 }
@@ -134,7 +132,7 @@ pub struct BrushPanel<V> {
 struct Passage<V> {
     loads: BrushOutput<V>,   // [N, N m] contact forces and moments
     heat: ContactHeat<V>,    // [W, m²] mapped contact heat and area
-    flattening_torque: V, // [N m] normal-load transport contribution to slip power
+    flattening_torque: V,    // [N m] normal-load transport contribution to slip power
     spin_moments: [V; 2],    // [N m] integrals of y*tau_x and x_mid*tau_y
     adhesion_stiffness: V,   // [N] low-slip tread force per unit slip
     sticking_stiffness: V,   // [N] adhesion stiffness scaled by rib sticking fractions
@@ -148,7 +146,7 @@ struct Passage<V> {
 /// Tread-following model, evaluating each contact rib independently.
 #[derive(Debug, Clone, Copy)]
 pub struct Stria {
-    pub tread_segments: usize, // [-] number of intervals along the contact patch
+    pub tread_segments: usize,         // [-] number of intervals along the contact patch
     pub sliding_seed_deformation: f64, // [m] numerical seed when sliding starts at the first element
     pub transition_fraction: f64, // [-] half-width of the regularized friction transition; zero selects TreadSim
 }
@@ -169,7 +167,10 @@ impl Stria {
     pub(super) fn configured_segments(setup: &CornerSetup<'_>) -> usize {
         // TreadSim's n counts intervals, with n+1 geometric node positions.
         // The older setup key remains a fallback for existing configurations.
-        let legacy = setup.get("tread_segments", Self::default().tread_segments as f64);
+        let legacy = setup.get(
+            "tread_segments",
+            Self::default().tread_segments as f64,
+        );
         setup
             .get("nnodes_x", legacy)
             .clamp(1.0, MAX_LONGITUDINAL_INTERVALS as f64) as usize
@@ -187,7 +188,10 @@ impl Stria {
                 )
                 .max(MIN_SLIDING_SEED),
             transition_fraction: setup
-                .get("brush_transition_fraction", defaults.transition_fraction)
+                .get(
+                    "brush_transition_fraction",
+                    defaults.transition_fraction,
+                )
                 .clamp(0.0, MAX_TRANSITION_FRACTION),
         }
     }
@@ -217,11 +221,18 @@ impl Stria {
         contact_flash: Option<ContactFlash>,
         samples: Option<&mut Vec<BrushPanel<M::Value>>>,
     ) -> ContactHeat<M::Value> {
-        let result =
-            self.passage::<M, S, C>(d, belt, environment, passage, belt_width, contact_flash, samples);
+        let result = self.passage::<M, S, C>(
+            d,
+            belt,
+            environment,
+            passage,
+            belt_width,
+            contact_flash,
+            samples,
+        );
         let [longitudinal, lateral] = result.spin_moments;
-        d.m_camber_spin =
-            d.r * belt.curvature * lateral - belt.camber_longitudinal_factor * longitudinal + result.flattening_torque;
+        d.m_camber_spin = d.r * belt.curvature * lateral - belt.camber_longitudinal_factor * longitudinal
+            + result.flattening_torque;
         d.f_x_brush = result.loads.f_x;
         d.f_y_brush = result.loads.f_y;
         d.friction_capacity = result.friction_capacity;
@@ -244,8 +255,7 @@ impl Stria {
         // operating-point force derivative and does not fall during sliding.
         let stiffness = result.adhesion_stiffness + M::c(ADHESION_STIFFNESS_FLOOR); // [N] force per unit slip
         d.sticking_length_fraction = if result.adhesion_stiffness > M::c(0.0) {
-            (result.sticking_stiffness / result.adhesion_stiffness)
-                .clamp(M::c(0.0), M::c(1.0))
+            (result.sticking_stiffness / result.adhesion_stiffness).clamp(M::c(0.0), M::c(1.0))
         } else {
             M::c(0.0)
         };
@@ -304,9 +314,8 @@ impl Stria {
             && environment.compound.friction_hot_ratio < 1.0
             && passage.pressure_curvature.is_none()
             && passage.profiles.is_none()
-            && contact_flash.is_some_and(|response| {
-                response.supports_variable_panels() && response.grip_feedback
-            });
+            && contact_flash
+                .is_some_and(|response| response.supports_variable_panels() && response.grip_feedback);
         if compact_surface {
             self.evaluate_ribs::<M, S, C, true>(
                 input,
@@ -373,7 +382,10 @@ mod regularized_return_tests {
             corner,
         };
         let brush = Stria::from_setup(&setup);
-        assert_eq!(brush.tread_segments, Stria::default().tread_segments);
+        assert_eq!(
+            brush.tread_segments,
+            Stria::default().tread_segments
+        );
         assert_eq!(
             brush.sliding_seed_deformation,
             Stria::default().sliding_seed_deformation
@@ -459,7 +471,10 @@ mod regularized_return_tests {
             }]
             .into_iter(),
             None,
-            Some(&ContactPassage::from_ribs(Vec::new(), Some(c(0.0)))),
+            Some(&ContactPassage::from_ribs(
+                Vec::new(),
+                Some(c(0.0)),
+            )),
             None,
         )
     }
@@ -473,8 +488,13 @@ mod regularized_return_tests {
         contact_pressure_slope: f64,
     ) -> BrushOutput<M::Value> {
         two_panel_passage::<M>(
-            lateral_speed, transition_fraction, hot_ratio, normal_force, contact_pressure_slope,
-        ).loads
+            lateral_speed,
+            transition_fraction,
+            hot_ratio,
+            normal_force,
+            contact_pressure_slope,
+        )
+        .loads
     }
 
     /// Verify that the adhesion stiffness estimate uses sticking length rather than normal load.
@@ -511,14 +531,18 @@ mod regularized_return_tests {
             assert_eq!(sticking.f_y, no_flash.f_y);
             assert_eq!(sticking.effective_friction, 1.0);
             assert_eq!(
-                (sticking.mu_sliding, sticking.sliding_load_fraction),
+                (
+                    sticking.mu_sliding,
+                    sticking.sliding_load_fraction
+                ),
                 (0.0, 0.0)
             );
             let mixed = two_panel_grip::<F>(0.15, transition, hot, 2000.0, 0.0);
-            assert_eq!((mixed.mu_sliding, mixed.sliding_load_fraction), (1.0, 0.5));
-            assert!(
-                (two_panel_grip::<F>(1.0, transition, 1.0, 2000.0, 0.0).f_y + 2000.0).abs() < 1e-10
+            assert_eq!(
+                (mixed.mu_sliding, mixed.sliding_load_fraction),
+                (1.0, 0.5)
             );
+            assert!((two_panel_grip::<F>(1.0, transition, 1.0, 2000.0, 0.0).f_y + 2000.0).abs() < 1e-10);
         }
         let mut speed = D::c(1.0);
         D::seed(&mut speed, 0);
@@ -544,7 +568,10 @@ mod regularized_return_tests {
         let frictionless = two_panel_grip::<F>(1.0, 0.05, hot, 50_000.0, slope);
         assert_eq!(frictionless.f_y, 0.0);
         assert_eq!(
-            (frictionless.mu_sliding, frictionless.sliding_load_fraction),
+            (
+                frictionless.mu_sliding,
+                frictionless.sliding_load_fraction
+            ),
             (0.0, 1.0)
         );
 
@@ -573,7 +600,10 @@ mod regularized_return_tests {
             let h = 1e-6;
             let left = (force(edge) - force(edge - h)) / h;
             let right = (force(edge + h) - force(edge)) / h;
-            assert!((left - right).abs() < 1e-4, "edge={edge}: {left}, {right}");
+            assert!(
+                (left - right).abs() < 1e-4,
+                "edge={edge}: {left}, {right}"
+            );
         }
         let mut q = D::c(1.0);
         D::seed(&mut q, 0);

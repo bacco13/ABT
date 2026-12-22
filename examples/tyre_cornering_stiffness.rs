@@ -13,8 +13,8 @@ const ALPHA_DEG: f64 = 0.5;
 const PSI_TO_PA: f64 = 6894.757293168;
 
 const LOADS: [f64; 19] = [
-    1000.0, 1500.0, 2000.0, 2500.0, 3000.0, 3500.0, 4000.0, 4500.0, 5000.0, 5500.0, 6000.0, 6500.0,
-    7000.0, 7500.0, 8000.0, 8500.0, 9000.0, 9500.0, 10000.0,
+    1000.0, 1500.0, 2000.0, 2500.0, 3000.0, 3500.0, 4000.0, 4500.0, 5000.0, 5500.0, 6000.0, 6500.0, 7000.0,
+    7500.0, 8000.0, 8500.0, 9000.0, 9500.0, 10000.0,
 ];
 
 const PRESSURES_PSI: [f64; 3] = [20.0, 25.0, 30.0];
@@ -37,8 +37,7 @@ fn steady_state_fy(
         corner.u = speed;
 
         // Match the slip-angle definition used by the tyre model.
-        corner.v =
-            (speed * speed + tyre.structural.standstill_speed.powi(2)).sqrt() * angle_rad.tan();
+        corner.v = (speed * speed + tyre.structural.standstill_speed.powi(2)).sqrt() * angle_rad.tan();
 
         corner.omega = speed / corner.r;
 
@@ -64,7 +63,9 @@ fn steady_state_fy(
 
     let solver = TyreEquilibriumSolver::default();
 
-    solver.solve(tyre, bus).map_err(|e| e.to_string())?;
+    solver
+        .solve(tyre, bus)
+        .map_err(|e| e.to_string())?;
 
     let fy = bus.data().tyres.at(Corner::FrontLeft).f_y;
 
@@ -113,7 +114,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     match positional.len() {
         0 => {}
         1 => {
-            if positional[0].extension().and_then(|ext| ext.to_str()) == Some("json") {
+            if positional[0]
+                .extension()
+                .and_then(|ext| ext.to_str())
+                == Some("json")
+            {
                 setup_path = positional[0].clone();
             } else {
                 svg_path = positional[0].clone();
@@ -123,7 +128,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             setup_path = positional[0].clone();
             svg_path = positional[1].clone();
         }
-        _ => return Err("usage: tyre_cornering_stiffness [setup.json] [output.svg] [--belt-e PA] [--speed-kph KPH]".into()),
+        _ => {
+            return Err(
+                "usage: tyre_cornering_stiffness [setup.json] [output.svg] [--belt-e PA] [--speed-kph KPH]"
+                    .into(),
+            )
+        }
     }
 
     let setup_json = fs::read_to_string(&setup_path)?;
@@ -133,8 +143,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut results: Vec<Vec<(f64, Option<f64>)>> = Vec::new();
 
-    let mut csv =
-        String::from("pressure_psi,pressure_pa,fz_N,fy_plus_N,fy_minus_N,cfy_N_per_deg,status\n");
+    let mut csv = String::from("pressure_psi,pressure_pa,fz_N,fy_plus_N,fy_minus_N,cfy_N_per_deg,status\n");
 
     for pressure_psi in PRESSURES_PSI {
         let pressure_pa = pressure_psi * PSI_TO_PA;

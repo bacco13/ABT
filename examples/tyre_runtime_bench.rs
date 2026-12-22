@@ -1,10 +1,10 @@
 //! One front tyre's public evaluation and contact-only benchmark.
 use fabrica::{Bus, ConfigurationParser, ModelType, Passive, SubModel, Tangent};
-use std::{hint::black_box, time::Instant};
 use pneumos::{
     bus::{Corner, VehicleBus},
     tyre::Tyre,
 };
+use std::{hint::black_box, time::Instant};
 
 const CORNER: Corner = Corner::FrontLeft;
 const PSI_TO_PA: f64 = 6_894.757_293_168;
@@ -34,9 +34,17 @@ fn points() -> Vec<Point> {
                     (0.005, 0.25_f64, 0.0004, -0.002, 0.0005),
                     (-0.025, 3.0_f64, -0.002, -0.007, 0.0012),
                 ] {
-                    cases.push(Point { load: load as f64, pressure: 25.0 * PSI_TO_PA,
-                        speed, lateral_speed: speed * angle.to_radians().tan(), slip,
-                        camber: camber.to_radians(), dx, dy, dtheta });
+                    cases.push(Point {
+                        load: load as f64,
+                        pressure: 25.0 * PSI_TO_PA,
+                        speed,
+                        lateral_speed: speed * angle.to_radians().tan(),
+                        slip,
+                        camber: camber.to_radians(),
+                        dx,
+                        dy,
+                        dtheta,
+                    });
                 }
             }
         }
@@ -108,22 +116,27 @@ fn inputs<M: ModelType<Scalar = f64>>(
     let radius = M::value(d.r);
     let stiffness = M::value(d.k_z);
     let sweep = std::env::var_os("TYRE_COMPARISON_GRID").is_some();
-    points().into_iter().map(|p| Input {
-        load: M::c(p.load),
-        pressure: seed(p.pressure, 7),
-        u: seed(p.speed, 0),
-        v: seed(p.lateral_speed, 1),
-        omega: seed(p.speed * (1.0 + p.slip) / radius, 2),
-        camber: if sweep { seed(p.camber, 6) } else { M::c(p.camber) },
-        loaded_radius: seed(radius - p.load / stiffness, 3),
-        dx: seed(p.dx, 4),
-        dy: seed(p.dy, 5),
-        theta: if sweep { M::c(p.dtheta) } else { seed(p.dtheta, 6) },
-    }).collect()
+    points()
+        .into_iter()
+        .map(|p| Input {
+            load: M::c(p.load),
+            pressure: seed(p.pressure, 7),
+            u: seed(p.speed, 0),
+            v: seed(p.lateral_speed, 1),
+            omega: seed(p.speed * (1.0 + p.slip) / radius, 2),
+            camber: if sweep { seed(p.camber, 6) } else { M::c(p.camber) },
+            loaded_radius: seed(radius - p.load / stiffness, 3),
+            dx: seed(p.dx, 4),
+            dy: seed(p.dy, 5),
+            theta: if sweep { M::c(p.dtheta) } else { seed(p.dtheta, 6) },
+        })
+        .collect()
 }
 
 fn eval<M: ModelType<Scalar = f64>, const CONTACT: bool>(
-    tyre: &mut Tyre, bus: &mut Bus<VehicleBus<M>>, state: &Input<M::Value>,
+    tyre: &mut Tyre,
+    bus: &mut Bus<VehicleBus<M>>,
+    state: &Input<M::Value>,
 ) {
     let data = bus.data_mut();
     data.chassis.u = state.u;
@@ -147,8 +160,11 @@ fn eval<M: ModelType<Scalar = f64>, const CONTACT: bool>(
 }
 
 fn measure<M: ModelType<Scalar = f64>, const CONTACT: bool>(
-    setup: &ConfigurationParser, seed: impl Fn(f64, usize) -> M::Value,
-    name: &str, repeats: usize, target_ms: f64,
+    setup: &ConfigurationParser,
+    seed: impl Fn(f64, usize) -> M::Value,
+    name: &str,
+    repeats: usize,
+    target_ms: f64,
 ) {
     let (mut tyre, mut bus) = rig::<M>(setup);
     let inputs = inputs(&bus, seed);
@@ -160,9 +176,19 @@ fn measure<M: ModelType<Scalar = f64>, const CONTACT: bool>(
         assert!(M::value(d.contact_patch_area) > 0.0);
         assert!(M::value(d.contact_patch_length).is_finite());
         if !CONTACT {
-            assert!([d.f_x, d.f_y, d.m_z, d.dx_dot, d.dy_dot, d.dtheta_dot,
-                     d.omega_dot, d.w_dot, d.thermal.t_dot[0]]
-                .into_iter().all(|x| M::value(x).is_finite()));
+            assert!([
+                d.f_x,
+                d.f_y,
+                d.m_z,
+                d.dx_dot,
+                d.dy_dot,
+                d.dtheta_dot,
+                d.omega_dot,
+                d.w_dot,
+                d.thermal.t_dot[0]
+            ]
+            .into_iter()
+            .all(|x| M::value(x).is_finite()));
         }
     }
     let mut run = |rounds: usize| {
@@ -180,12 +206,16 @@ fn measure<M: ModelType<Scalar = f64>, const CONTACT: bool>(
     let stage = if CONTACT { "contact" } else { "full" };
     for repeat in 0..repeats {
         let elapsed = run(rounds);
-        println!("{name},{stage},{repeat},{count},{:.3}", elapsed * 1e9 / count as f64);
+        println!(
+            "{name},{stage},{repeat},{count},{:.3}",
+            elapsed * 1e9 / count as f64
+        );
     }
 }
 
 fn signatures<M: ModelType<Scalar = f64>>(
-    setup: &ConfigurationParser, seed: impl Fn(f64, usize) -> M::Value,
+    setup: &ConfigurationParser,
+    seed: impl Fn(f64, usize) -> M::Value,
 ) {
     let (mut tyre, mut bus) = rig::<M>(setup);
     let samples = inputs(&bus, seed);
@@ -197,9 +227,18 @@ fn signatures<M: ModelType<Scalar = f64>>(
             ("area".to_string(), d.contact_patch_area),
             ("length".to_string(), d.contact_patch_length),
             ("width".to_string(), d.contact_patch_width),
-            ("pressure_centre".to_string(), d.contact_patch_pressure_centre),
-            ("shear_roll".to_string(), d.contact_patch_shear_roll),
-            ("shell_roll".to_string(), d.contact_patch_shell_roll),
+            (
+                "pressure_centre".to_string(),
+                d.contact_patch_pressure_centre,
+            ),
+            (
+                "shear_roll".to_string(),
+                d.contact_patch_shear_roll,
+            ),
+            (
+                "shell_roll".to_string(),
+                d.contact_patch_shell_roll,
+            ),
             ("mx".to_string(), d.m_x),
             ("fx".to_string(), d.f_x_brush),
             ("fy".to_string(), d.f_y_brush),
@@ -209,12 +248,25 @@ fn signatures<M: ModelType<Scalar = f64>>(
             ("dtheta_dot".to_string(), d.dtheta_dot),
             ("heat_rate".to_string(), d.thermal.t_dot[0]),
         ];
-        values.extend(d.projected_rib_loads.iter().copied().take(8).enumerate()
-            .map(|(j, f)| (format!("rib{j}"), f)));
+        values.extend(
+            d.projected_rib_loads
+                .iter()
+                .copied()
+                .take(8)
+                .enumerate()
+                .map(|(j, f)| (format!("rib{j}"), f)),
+        );
         for (name, val) in values {
             print!("{i},{name},{:.15e}", M::value(val));
             for j in 0..8 {
-                print!(",{:.15e}", if j < M::DIRECTIONS { M::derivative(val, j) } else { 0.0 });
+                print!(
+                    ",{:.15e}",
+                    if j < M::DIRECTIONS {
+                        M::derivative(val, j)
+                    } else {
+                        0.0
+                    }
+                );
             }
             println!();
         }
@@ -262,7 +314,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 for _ in 0..3 {
                     black_box(rig::<F64>(black_box(&setup)));
                 }
-                println!("f64,init,{i},3,{:.3}", begin.elapsed().as_secs_f64() * 1e9 / 3.0);
+                println!(
+                    "f64,init,{i},3,{:.3}",
+                    begin.elapsed().as_secs_f64() * 1e9 / 3.0
+                );
             }
         }
         _ => return Err("unknown stage".into()),

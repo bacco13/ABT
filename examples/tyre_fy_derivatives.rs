@@ -5,11 +5,9 @@
 //! Supply `setup.json pressure_psi --lateral|--longitudinal corner speed_kph`
 //! for the typed NaturalShape sweep used in the validation report.
 use fabrica::{Bus, ConfigurationParser, ModelType, Passive, Tangent};
-use prodeodiff::Scalar;
 use pneumos::bus::{Corner, VehicleBus};
-use pneumos::tyre::{
-    Legacy, NaturalShape, StructureModel, Tyre, TyreEquilibriumSolver, TyreVariant,
-};
+use pneumos::tyre::{Legacy, NaturalShape, StructureModel, Tyre, TyreEquilibriumSolver, TyreVariant};
+use prodeodiff::Scalar;
 
 type Fast = Passive<f64>;
 type Diff = Tangent<f64, 8>;
@@ -75,7 +73,9 @@ fn equilibrium<V: TyreVariant>(
         carcass_tolerance: 1e-13,
         ..Default::default()
     };
-    solver.solve(tyre, bus).map_err(|e| e.to_string())?;
+    solver
+        .solve(tyre, bus)
+        .map_err(|e| e.to_string())?;
     let d = bus.data().tyres.at(tyre.corner());
     Ok((sweep.response(d), [d.dx, d.dy, d.dtheta]))
 }
@@ -141,7 +141,9 @@ fn automatic<V: TyreVariant>(
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
-    let path = args.next().unwrap_or_else(|| "setup_01.json".into());
+    let path = args
+        .next()
+        .unwrap_or_else(|| "setup_01.json".into());
     let mut setup = ConfigurationParser::from_json(&std::fs::read_to_string(path)?)?;
     let psi = args.next();
     let sweep = match args.next().as_deref() {
@@ -157,9 +159,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .ok_or("corner must be fl, fr, rl or rr")?,
         None => Corner::FrontLeft,
     };
-    let speed = args
-        .next()
-        .map_or(Ok(SPEED), |value| value.parse::<f64>().map(|kph| kph / 3.6))?;
+    let speed = args.next().map_or(Ok(SPEED), |value| {
+        value.parse::<f64>().map(|kph| kph / 3.6)
+    })?;
     if !speed.is_finite() || speed <= 0.0 || args.next().is_some() {
         return Err("expected a positive speed in km/h after corner".into());
     }
@@ -204,7 +206,9 @@ fn export<V: TyreVariant>(
     let mut active_bus = Bus::new::<Diff>(VehicleBus::default());
     tyre.parametrise(&mut active_bus, setup);
     for load in [2000.0, 4000.0, 6000.0, 8000.0] {
-        let mut positive: Vec<_> = (0..=50).map(|i| max_slip * f64::from(i) / 50.0).collect();
+        let mut positive: Vec<_> = (0..=50)
+            .map(|i| max_slip * f64::from(i) / 50.0)
+            .collect();
         if matches!(sweep, Sweep::Lateral) {
             // Preserve the earlier 101-point sequence, including 1 degree.
             positive[1] = 1.0;
@@ -217,11 +221,20 @@ fn export<V: TyreVariant>(
                 .skip(usize::from(sign < 0.0))
                 .map(|s| sign * s)
             {
-                match equilibrium(&mut tyre, &mut bus, sweep, speed, load, slip, previous) {
+                match equilibrium(
+                    &mut tyre, &mut bus, sweep, speed, load, slip, previous,
+                ) {
                     Ok((force, state)) => {
                         previous = state;
-                        let ad =
-                            automatic(&mut tyre, &mut active_bus, sweep, speed, load, slip, state);
+                        let ad = automatic(
+                            &mut tyre,
+                            &mut active_bus,
+                            sweep,
+                            speed,
+                            load,
+                            slip,
+                            state,
+                        );
                         let plus = equilibrium(
                             &mut tyre,
                             &mut bus,
@@ -266,7 +279,10 @@ mod tests {
     #[test]
     fn implicit_equilibrium_derivative_agrees_with_resolved_force_difference() {
         let mut setup = ConfigurationParser::from_json(include_str!("../setup_01.json")).unwrap();
-        setup.set("tyres.fl.inflation_pressure", 25.0 * 6894.757293168);
+        setup.set(
+            "tyres.fl.inflation_pressure",
+            25.0 * 6894.757293168,
+        );
         check(
             &setup,
             Sweep::Lateral,
@@ -276,8 +292,7 @@ mod tests {
 
     #[test]
     fn load_closed_longitudinal_slopes_match_resolved_force_differences() {
-        let mut setup =
-            ConfigurationParser::from_json(include_str!("natural_tyre_setup.json")).unwrap();
+        let mut setup = ConfigurationParser::from_json(include_str!("natural_tyre_setup.json")).unwrap();
         setup.set("tyres.fl.use_load_closed_footprint", 1.0);
         check(
             &setup,
@@ -293,14 +308,40 @@ mod tests {
         tyre.parametrise(&mut bus, setup);
         tyre.parametrise(&mut active_bus, setup);
         for &(load, slip) in points {
-            let (_, state) =
-                equilibrium(&mut tyre, &mut bus, sweep, SPEED, load, slip, [0.0; 3]).unwrap();
-            let ad =
-                automatic(&mut tyre, &mut active_bus, sweep, SPEED, load, slip, state).unwrap();
-            let (plus, _) =
-                equilibrium(&mut tyre, &mut bus, sweep, SPEED, load, slip + STEP, state).unwrap();
-            let (minus, _) =
-                equilibrium(&mut tyre, &mut bus, sweep, SPEED, load, slip - STEP, state).unwrap();
+            let (_, state) = equilibrium(
+                &mut tyre, &mut bus, sweep, SPEED, load, slip, [0.0; 3],
+            )
+            .unwrap();
+            let ad = automatic(
+                &mut tyre,
+                &mut active_bus,
+                sweep,
+                SPEED,
+                load,
+                slip,
+                state,
+            )
+            .unwrap();
+            let (plus, _) = equilibrium(
+                &mut tyre,
+                &mut bus,
+                sweep,
+                SPEED,
+                load,
+                slip + STEP,
+                state,
+            )
+            .unwrap();
+            let (minus, _) = equilibrium(
+                &mut tyre,
+                &mut bus,
+                sweep,
+                SPEED,
+                load,
+                slip - STEP,
+                state,
+            )
+            .unwrap();
             let numerical = (plus - minus) / (2.0 * STEP);
             assert!(
                 (ad - numerical).abs() < 0.05,

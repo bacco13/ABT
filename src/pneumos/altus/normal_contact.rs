@@ -20,7 +20,7 @@ const FORCE_TOLERANCE: f64 = 1.0e-8; // [N] tolerance for negative normal reacti
 
 #[derive(Debug)]
 pub(super) struct NormalContact {
-    gap: Vec<f64>, // [m] unloaded clearance at each road station
+    gap: Vec<f64>,        // [m] unloaded clearance at each road station
     compliance: Vec<f64>, // Row-major displacement per unit road-normal reaction.
 }
 
@@ -59,7 +59,14 @@ impl NormalContact {
         let n = gap.len();
         let mut compliance = vec![0.0; n * n]; // [m/N] road-normal shell flexibility
         for mode in 0..=MODES {
-            let blocks = strip_compliance(meridian, section.pressure, omega, first, strips, mode)?;
+            let blocks = strip_compliance(
+                meridian,
+                section.pressure,
+                omega,
+                first,
+                strips,
+                mode,
+            )?;
             let plus = sinc((mode as f64 + 1.0) * 0.5 * STEP);
             let minus = sinc((mode as f64 - 1.0) * 0.5 * STEP);
             let a = 0.5 * (plus + minus);
@@ -129,10 +136,18 @@ impl NormalContact {
             }
             let matrix: Vec<Vec<_>> = active
                 .iter()
-                .map(|&i| active.iter().map(|&j| self.compliance[i * n + j]).collect())
+                .map(|&i| {
+                    active
+                        .iter()
+                        .map(|&j| self.compliance[i * n + j])
+                        .collect()
+                })
                 .collect();
             let factor = factor_positive(&matrix, 0.0).ok_or("singular normal contact support")?;
-            let rhs: Vec<_> = active.iter().map(|&i| compression - self.gap[i]).collect();
+            let rhs: Vec<_> = active
+                .iter()
+                .map(|&i| compression - self.gap[i])
+                .collect();
             let trial = solve_factored(&factor, &rhs);
             let to_remove = trial
                 .iter()

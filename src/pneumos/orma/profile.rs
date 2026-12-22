@@ -51,7 +51,9 @@ impl AreaMap {
     /// Initialise the crown/footprint shape and the associated interpolation data.
     pub(super) fn new(crown: Crown) -> Self {
         let height = crown.shoulder_drop(); // [m] crown drop at the shoulder
-        let normalised = crown.coefficients.map(|coefficient| coefficient / height); // [-] Crown relative to shoulder drop
+        let normalised = crown
+            .coefficients
+            .map(|coefficient| coefficient / height); // [-] Crown relative to shoulder drop
         let mut area_knots = vec![0.0];
         let mut widths = vec![0.0];
         // For tiny depth the shape is an ellipse. S = pi*z²/(4*sqrt(c2/H)),
@@ -78,8 +80,7 @@ impl AreaMap {
         for index in 1..=128 {
             let edge = shoulder_end * index as f64 / 128.0;
             let fraction = ((edge - shoulder_start) / (shoulder_end - shoulder_start)).max(0.0);
-            let width =
-                edge - (shoulder_end - shoulder_start) * fraction.powi(3) * (1.0 - 0.5 * fraction);
+            let width = edge - (shoulder_end - shoulder_start) * fraction.powi(3) * (1.0 - 0.5 * fraction);
             sample(Crown::drop(normalised, edge).sqrt(), width);
         }
 
@@ -139,7 +140,12 @@ impl AreaMap {
                 + M::c(span * last_slope) * (t3 - t2)
         };
         (
-            interpolate(left.width, right.width, left.width_slope, right.width_slope),
+            interpolate(
+                left.width,
+                right.width,
+                left.width_slope,
+                right.width_slope,
+            ),
             interpolate(
                 left.depth_scale,
                 right.depth_scale,
@@ -167,8 +173,10 @@ pub(super) fn edge_integral<V: Scalar>(lower: V, upper: V, mut integrand: impl F
         (0.980144928248768, 0.0506142681451881),
     ];
     let span = upper - lower; // [m or -] Physical width or normalised integration span
-    let integral = NODES.into_iter().fold(V::ZERO, |sum, (v, weight)| {
-        sum + V::from_f64(2.0 * v * weight) * integrand(upper - span * V::from_f64(v * v))
-    });
+    let integral = NODES
+        .into_iter()
+        .fold(V::ZERO, |sum, (v, weight)| {
+            sum + V::from_f64(2.0 * v * weight) * integrand(upper - span * V::from_f64(v * v))
+        });
     span * integral
 }

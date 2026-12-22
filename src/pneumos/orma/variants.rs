@@ -5,9 +5,9 @@
 //! the corresponding physical response.
 
 use super::{
-    configured_rows, midspan_pressures, pressure_centre, read_crown, reset_contact,
-    ContactGeometry, ContactPassage, ContactPatch, ContactRib, Crown, LongitudinalPressure,
-    NormalLaw, SectionPatch, DEFAULT_ROWS, FRONT_CROWN,
+    configured_rows, midspan_pressures, pressure_centre, read_crown, reset_contact, ContactGeometry,
+    ContactPassage, ContactPatch, ContactRib, Crown, LongitudinalPressure, NormalLaw, SectionPatch,
+    DEFAULT_ROWS, FRONT_CROWN,
 };
 use crate::{
     bus::TyreData,
@@ -34,11 +34,7 @@ pub trait OrmaModel: Debug + Default {
     fn passage<M: ModelType>(&self, data: &TyreData<M>) -> ContactPassage<M::Value>;
 
     /// Publish the lateral normal-pressure centre [m] from the actual rib loads.
-    fn pressure_centre<M: ModelType>(
-        &self,
-        data: &mut TyreData<M>,
-        passage: &ContactPassage<M::Value>,
-    );
+    fn pressure_centre<M: ModelType>(&self, data: &mut TyreData<M>, passage: &ContactPassage<M::Value>);
 
     /// Reuse the prepared footprint or evaluate the current one before applying force-dependent
     /// deformation.
@@ -89,10 +85,7 @@ pub trait OrmaModel: Debug + Default {
     }
 
     /// Return the selected midspan pressure [Pa] for the requested rib.
-    fn midspan_pressure<M: ModelType>(
-        &self,
-        data: &TyreData<M>,
-    ) -> Vec<(ContactRib<M::Value>, M::Value)> {
+    fn midspan_pressure<M: ModelType>(&self, data: &TyreData<M>) -> Vec<(ContactRib<M::Value>, M::Value)> {
         midspan_pressures::<M, Self>(
             self.passage::<M>(data),
             self.longitudinal_pressure().midspan_factor(),
@@ -141,7 +134,8 @@ impl OrmaShell {
         data: &TyreData<M>,
         intervals: usize,
     ) -> Vec<(M::Value, M::Value, M::Value)> {
-        self.0.tensioned_ring_outline::<M>(data, intervals)
+        self.0
+            .tensioned_ring_outline::<M>(data, intervals)
     }
 
     /// Return the unloaded crown drop [m] at lateral position y [m].
@@ -167,15 +161,12 @@ impl OrmaModel for OrmaShell {
 
     /// Return the brush contact passage, including rib loads and pressure information.
     fn passage<M: ModelType>(&self, data: &TyreData<M>) -> ContactPassage<M::Value> {
-        self.0.section_passage::<M>(data, self.section::<M>(data))
+        self.0
+            .section_passage::<M>(data, self.section::<M>(data))
     }
 
     /// Publish the lateral normal-pressure centre [m] from the actual rib loads.
-    fn pressure_centre<M: ModelType>(
-        &self,
-        data: &mut TyreData<M>,
-        passage: &ContactPassage<M::Value>,
-    ) {
+    fn pressure_centre<M: ModelType>(&self, data: &mut TyreData<M>, passage: &ContactPassage<M::Value>) {
         self.0.pressure_centre::<M>(data, passage);
     }
 
@@ -222,11 +213,7 @@ impl OrmaModel for ContactPatch {
     }
 
     /// Publish the lateral normal-pressure centre [m] from the actual rib loads.
-    fn pressure_centre<M: ModelType>(
-        &self,
-        data: &mut TyreData<M>,
-        passage: &ContactPassage<M::Value>,
-    ) {
+    fn pressure_centre<M: ModelType>(&self, data: &mut TyreData<M>, passage: &ContactPassage<M::Value>) {
         self.pressure_centre::<M>(data, passage)
     }
 
@@ -281,10 +268,11 @@ fn deform<M: ModelType, const CONSTRUCTION: bool>(
 ) -> ContactPassage<M::Value> {
     // Separate pure normal pressure response from the existing shear-driven
     // roll. Their displacement fields are superposed in the brush kinematics.
-    let flattening = contact.shell_projection().and_then(|shell| shell.flattening.as_ref());
-    let field = flattening.and_then(|flattening| {
-        normal_load_field::<M, CONSTRUCTION>(contact, flattening, data, &passage)
-    });
+    let flattening = contact
+        .shell_projection()
+        .and_then(|shell| shell.flattening.as_ref());
+    let field = flattening
+        .and_then(|flattening| normal_load_field::<M, CONSTRUCTION>(contact, flattening, data, &passage));
     let mut passage = deform_roll::<M, CONSTRUCTION>(contact, data, passage, compound, belt_width);
     if let (Some(flattening), Some(field)) = (flattening, field) {
         passage.shell_flattening = Some(flattening.profiles(field, &passage));
@@ -356,7 +344,7 @@ pub struct OrmaCrown {
     crown: Crown,
     longitudinal_pressure: LongitudinalPressure,
     normal_foundation: f64, // [Pa/m] additional normal stress per indentation
-    camber_sign: f64, // [-] sign of camber convention
+    camber_sign: f64,       // [-] sign of camber convention
 }
 
 impl Default for OrmaCrown {
@@ -463,7 +451,9 @@ impl OrmaModel for OrmaCrown {
             .solve_footprint(data.f_z, self.nrows, None);
         data.contact_patch_shear_roll = M::c(0.0);
         data.contact_patch_shell_roll = M::c(0.0);
-        let area = ribs.iter().fold(M::c(0.0), |sum, rib| sum + rib.area());
+        let area = ribs
+            .iter()
+            .fold(M::c(0.0), |sum, rib| sum + rib.area());
         ContactGeometry::new(depth, length, width, area).publish::<M>(data);
         data.contact_patch_length_unrolled = length;
         prepare.then_some(ContactPassage::from_ribs(ribs, None))
@@ -471,18 +461,16 @@ impl OrmaModel for OrmaCrown {
 
     /// Return the brush contact passage, including rib loads and pressure information.
     fn passage<M: ModelType>(&self, data: &TyreData<M>) -> ContactPassage<M::Value> {
-        let ribs =
-            self.section::<M>(data)
-                .ribs(data.contact_patch_ring_depth, data.f_z, self.nrows);
+        let ribs = self.section::<M>(data).ribs(
+            data.contact_patch_ring_depth,
+            data.f_z,
+            self.nrows,
+        );
         ContactPassage::from_ribs(ribs, None)
     }
 
     /// Publish the lateral normal-pressure centre [m] from the actual rib loads.
-    fn pressure_centre<M: ModelType>(
-        &self,
-        data: &mut TyreData<M>,
-        passage: &ContactPassage<M::Value>,
-    ) {
+    fn pressure_centre<M: ModelType>(&self, data: &mut TyreData<M>, passage: &ContactPassage<M::Value>) {
         pressure_centre::<M>(data, passage, self.camber_sign);
     }
 }

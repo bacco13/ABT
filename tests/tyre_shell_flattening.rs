@@ -22,8 +22,14 @@ impl<M: ModelType<Scalar = f64>> Rig<M> {
 
     fn with_mesh(x: bool, y: bool, refinement: f64) -> Self {
         let mut setup = ConfigurationParser::from_json(include_str!("../setup_01.json")).unwrap();
-        setup.set("tyres.fl.shell_flattening_x", if x { 1.0 } else { 0.0 });
-        setup.set("tyres.fl.shell_flattening_y", if y { 1.0 } else { 0.0 });
+        setup.set(
+            "tyres.fl.shell_flattening_x",
+            if x { 1.0 } else { 0.0 },
+        );
+        setup.set(
+            "tyres.fl.shell_flattening_y",
+            if y { 1.0 } else { 0.0 },
+        );
         // Isolate normal shell deformation from shear-induced pressure roll.
         setup.set("tyres.fl.use_shell_contact_roll", 0.0);
         setup.set("tyres.fl.eps_gamma_x", 1.0);
@@ -61,10 +67,22 @@ fn switches_and_integrated_panel_stresses() {
         let mut rig = Rig::<Fast>::new(x, y);
         let panels = rig.evaluate(3.0_f64.to_radians(), 5000.0);
         assert!(!panels.is_empty());
-        assert_eq!(panels.iter().any(|p| p.flattening_x.abs() > 1e-9), x);
-        assert_eq!(panels.iter().any(|p| p.flattening_y.abs() > 1e-9), y);
-        let fx: f64 = panels.iter().map(|p| p.shear_x * p.length * p.width).sum();
-        let fy: f64 = panels.iter().map(|p| p.shear_y * p.length * p.width).sum();
+        assert_eq!(
+            panels.iter().any(|p| p.flattening_x.abs() > 1e-9),
+            x
+        );
+        assert_eq!(
+            panels.iter().any(|p| p.flattening_y.abs() > 1e-9),
+            y
+        );
+        let fx: f64 = panels
+            .iter()
+            .map(|p| p.shear_x * p.length * p.width)
+            .sum();
+        let fy: f64 = panels
+            .iter()
+            .map(|p| p.shear_y * p.length * p.width)
+            .sum();
         let d = rig.bus.data().tyres.at(CORNER);
         assert!((fx - d.f_x_brush).abs() < 1e-8);
         assert!((fy - d.f_y_brush).abs() < 1e-8);
@@ -84,8 +102,10 @@ fn upright_flattening_preserves_lateral_symmetry() {
     let positive = rig.bus.data().tyres.at(CORNER).f_y_brush;
     rig.evaluate(-3.0_f64.to_radians(), 5000.0);
     let negative = rig.bus.data().tyres.at(CORNER).f_y_brush;
-    assert!((positive + negative).abs() < 1e-5 * positive.abs().max(1.0),
-        "Fy(+gamma)={positive}, Fy(-gamma)={negative}");
+    assert!(
+        (positive + negative).abs() < 1e-5 * positive.abs().max(1.0),
+        "Fy(+gamma)={positive}, Fy(-gamma)={negative}"
+    );
 }
 
 #[test]
@@ -103,10 +123,11 @@ fn normal_shell_transport_retains_camber_derivative() {
     passive.evaluate(angle - step, 5000.0);
     let minus = passive.bus.data().tyres.at(CORNER).f_y_brush;
     let fd = (plus - minus) / (2.0 * step);
-    assert!((derivative - fd).abs() < 0.02 * fd.abs().max(1.0),
-        "AD={derivative} FD={fd}");
+    assert!(
+        (derivative - fd).abs() < 0.02 * fd.abs().max(1.0),
+        "AD={derivative} FD={fd}"
+    );
 }
-
 
 #[test]
 fn shoulder_refined_mesh_conserves_normal_load_and_uniform_longitudinal_steps() {
@@ -114,18 +135,27 @@ fn shoulder_refined_mesh_conserves_normal_load_and_uniform_longitudinal_steps() 
     let panels = rig.evaluate(0.0, 9000.0);
     let ribs = panels.chunks_exact(16);
     assert!(ribs.remainder().is_empty());
-    let widths: Vec<_> = ribs.map(|rib| {
-        let first = &rib[0];
-        assert!(rib.iter().all(|p| (p.length - first.length).abs() < 1e-12));
-        assert!(rib.iter().all(|p| (p.width - first.width).abs() < 1e-12));
-        first.width
-    }).collect();
+    let widths: Vec<_> = ribs
+        .map(|rib| {
+            let first = &rib[0];
+            assert!(rib
+                .iter()
+                .all(|p| (p.length - first.length).abs() < 1e-12));
+            assert!(rib
+                .iter()
+                .all(|p| (p.width - first.width).abs() < 1e-12));
+            first.width
+        })
+        .collect();
     assert_eq!(widths.len(), 16);
     assert!(widths[0] < widths[7]);
     for (a, b) in widths.iter().zip(widths.iter().rev()) {
         assert!((a - b).abs() < 1e-12);
     }
-    let fz: f64 = panels.iter().map(|p| p.pressure * p.length * p.width).sum();
+    let fz: f64 = panels
+        .iter()
+        .map(|p| p.pressure * p.length * p.width)
+        .sum();
     let d = rig.bus.data().tyres.at(CORNER);
     assert!((fz - d.f_z).abs() < 1e-6 * d.f_z);
     assert!((widths.iter().sum::<f64>() - d.contact_patch_width).abs() < 1e-10);
@@ -147,6 +177,8 @@ fn shoulder_refinement_retains_camber_derivatives() {
     passive.evaluate(angle - step, 5000.0);
     let minus = passive.bus.data().tyres.at(CORNER).f_y_brush;
     let fd = (plus - minus) / (2.0 * step);
-    assert!((derivative - fd).abs() < 0.02 * fd.abs().max(1.0),
-        "AD={derivative} FD={fd}");
+    assert!(
+        (derivative - fd).abs() < 0.02 * fd.abs().max(1.0),
+        "AD={derivative} FD={fd}"
+    );
 }

@@ -120,9 +120,7 @@ fn element_passage_matches_independent_treadsim_reference() {
             -25.52020350631183,
         ),
     ];
-    for (vsx, vsy, slope, curvature, center, effective_center, epsyprime, y0, fx, fy, mz, yaw) in
-        cases
-    {
+    for (vsx, vsy, slope, curvature, center, effective_center, epsyprime, y0, fx, fy, mz, yaw) in cases {
         let result = brush.evaluate::<Fast>(
             TreadSimInput {
                 normal_force: 3000.0,
@@ -176,8 +174,14 @@ fn patch_pressure_matches_parabola_and_integrates_to_normal_load() {
         187_500.0,
         1e-12,
     );
-    assert_eq!(patch.normal_pressure::<Fast>(mean_pressure, a, a), 0.0);
-    assert_eq!(patch.normal_pressure::<Fast>(mean_pressure, a, -a), 0.0);
+    assert_eq!(
+        patch.normal_pressure::<Fast>(mean_pressure, a, a),
+        0.0
+    );
+    assert_eq!(
+        patch.normal_pressure::<Fast>(mean_pressure, a, -a),
+        0.0
+    );
     assert_eq!(
         patch.normal_pressure::<Fast>(mean_pressure, a, 2.0 * a),
         0.0
@@ -213,13 +217,21 @@ fn compound_follows_treadsim_rational_speed_law_and_sets_distributed_stiffness()
         562_500.0,
         1e-12,
     );
-    close(compound.treadsim_friction::<Fast>(1.0, 0.0), 1.0, 1e-12);
+    close(
+        compound.treadsim_friction::<Fast>(1.0, 0.0),
+        1.0,
+        1e-12,
+    );
     close(
         compound.treadsim_friction::<Fast>(1.0, 10.0),
         1.0 / 1.3,
         1e-12,
     );
-    close(compound.friction_coefficient(-10.0), 1.0 / 1.3, 1e-12);
+    close(
+        compound.friction_coefficient(-10.0),
+        1.0 / 1.3,
+        1e-12,
+    );
 }
 
 #[test]
@@ -303,8 +315,7 @@ fn ring_profile_and_velocity_slope_are_consistent() {
         close(profile.position(x), profile.position(-x), 1e-12);
         close(profile.slope_at(x), -profile.slope_at(-x), 1e-12);
         let step = 1e-6;
-        let numerical_slope =
-            (profile.position(x + step) - profile.position(x - step)) / (2.0 * step);
+        let numerical_slope = (profile.position(x + step) - profile.position(x - step)) / (2.0 * step);
         close(profile.slope_at(x), numerical_slope, 1e-8);
     }
     let step = 1e-5;
@@ -314,7 +325,11 @@ fn ring_profile_and_velocity_slope_are_consistent() {
         lateral_force: 4000.0,
         ..input
     });
-    close(twice.slope_at(0.08), 2.0 * profile.slope_at(0.08), 1e-12);
+    close(
+        twice.slope_at(0.08),
+        2.0 * profile.slope_at(0.08),
+        1e-12,
+    );
     let stiffer = StructuralModel {
         belt_e: 4.0 * model.belt_e,
         ..model
@@ -385,19 +400,13 @@ fn ring_point_load_matches_direct_modes_and_is_periodic() {
 
 #[test]
 fn belt_pressure_and_centrifugal_tension_change_lateral_stiffness() {
-    let configuration = ConfigurationParser::from_json(
-        r#"{"tyres":{"fl":{"k_lateral":50000,"belt_density":1500}}}"#,
-    )
-    .unwrap();
+    let configuration =
+        ConfigurationParser::from_json(r#"{"tyres":{"fl":{"k_lateral":50000,"belt_density":1500}}}"#)
+            .unwrap();
     let (mut tyre, mut bus) = rig(0.0, 0.0, 4000.0, &configuration);
     close(tyre.structural.belt_density, 1500.0, 1e-12);
     let rigidity = tyre.structural.belt_e * tyre.structural.belt_second_moment();
-    for (pressure, omega) in [
-        (0.0, 0.0),
-        (200_000.0, 0.0),
-        (0.0, 100.0),
-        (200_000.0, -100.0),
-    ] {
+    for (pressure, omega) in [(0.0, 0.0), (200_000.0, 0.0), (0.0, 100.0), (200_000.0, -100.0)] {
         let d = bus.data_mut().tyres.at_mut(Corner::FrontLeft);
         d.inflation_pressure = pressure;
         d.omega = omega;
@@ -406,10 +415,7 @@ fn belt_pressure_and_centrifugal_tension_change_lateral_stiffness() {
         tyre.dynamics(&mut bus);
         let d = bus.data().tyres.at(Corner::FrontLeft);
         let tension = pressure * d.r * tyre.structural.belt_width
-            + 1500.0
-                * tyre.structural.belt_width
-                * tyre.structural.belt_thickness
-                * (omega * d.r).powi(2);
+            + 1500.0 * tyre.structural.belt_width * tyre.structural.belt_thickness * (omega * d.r).powi(2);
         let expected = 1.0 / ring_green(rigidity, 50_000.0, tension, d.r, 0.0, 24).0;
         close(d.k_lateral, 50_000.0, 1e-12);
         close(d.k_lateral_effective, expected, 1e-12);
@@ -557,8 +563,14 @@ fn broyden_balances_carcass_forces_and_yaw() {
         let report = TyreEquilibriumSolver::default()
             .solve(&mut tyre, &mut bus)
             .unwrap_or_else(|e| panic!("alpha={alpha} slip={slip} load={load}: {e}"));
-        assert!(report.carcass_residual.iter().all(|v| v.abs() < 1e-9));
-        assert!(report.carcass_derivatives.iter().all(|v| v.abs() < 1e-6));
+        assert!(report
+            .carcass_residual
+            .iter()
+            .all(|v| v.abs() < 1e-9));
+        assert!(report
+            .carcass_derivatives
+            .iter()
+            .all(|v| v.abs() < 1e-6));
         assert!(report.force_error.iter().all(|v| v.abs() < 1e-3));
     }
 }
@@ -649,7 +661,10 @@ fn aligning_moment_remains_finite_at_zero_lateral_force() {
 #[test]
 fn eight_kn_cornering_target_at_both_reference_speeds() {
     let mut config = setup();
-    config.set("tyres.fl.inflation_pressure", 25.0 * 6894.757293168);
+    config.set(
+        "tyres.fl.inflation_pressure",
+        25.0 * 6894.757293168,
+    );
     for (speed_kph, old) in [(100.0, 1485.203125015), (200.0, 1672.249859817)] {
         let speed = speed_kph / 3.6;
         let mut force = [0.0; 2];
@@ -802,11 +817,15 @@ fn wheel_angular_speed_is_the_input_even_at_zero_chassis_speed() {
     close(d.sigma_x, d.r * 10.0, 1e-12);
     assert!(d.f_x_brush.is_finite() && d.f_x_brush > 0.0);
     let description = BaseModel::description(&tyre);
-    assert!(description.states.contains(&"tyres.fl.omega".to_string()));
+    assert!(description
+        .states
+        .contains(&"tyres.fl.omega".to_string()));
     assert!(description
         .derivatives
         .contains(&"tyres.fl.omega_dot".to_string()));
-    assert!(!description.states.contains(&"tyres.fl.r_omega".to_string()));
+    assert!(!description
+        .states
+        .contains(&"tyres.fl.r_omega".to_string()));
 }
 
 #[test]
@@ -815,12 +834,10 @@ fn longitudinal_stretch_reduces_driving_and_braking_slip() {
         let (mut tyre, mut bus) = rig(0.0, sign * 0.04, 4000.0, &setup());
         bus.data_mut().tyres.at_mut(Corner::FrontLeft).dx = sign * 0.03;
         // The same Fx and wheel speed are used for both comparisons.
-        tyre.structural.belt_e =
-            1.0e15 / (tyre.structural.belt_thickness * tyre.structural.belt_width);
+        tyre.structural.belt_e = 1.0e15 / (tyre.structural.belt_thickness * tyre.structural.belt_width);
         tyre.forces(&mut bus);
         let rigid = bus.data().tyres.at(Corner::FrontLeft).f_x_brush;
-        tyre.structural.belt_e =
-            1.0e6 / (tyre.structural.belt_thickness * tyre.structural.belt_width);
+        tyre.structural.belt_e = 1.0e6 / (tyre.structural.belt_thickness * tyre.structural.belt_width);
         tyre.forces(&mut bus);
         let compliant = bus.data().tyres.at(Corner::FrontLeft).f_x_brush;
         assert!(rigid * sign > 0.0 && compliant * sign > 0.0);
@@ -839,8 +856,7 @@ fn belt_modulus_from_json_changes_equilibrium_longitudinal_forces() {
         let thickness = original_setup.get("tyres.fl.belt_thickness", 0.001);
         let width = original_setup.get("tyres.fl.belt_width", 0.280);
         let factor = original_setup.get("tyres.fl.belt_axial_stiffness_factor", 5.0);
-        let json =
-            setup_01_json_with_belt_modulus(extensional_stiffness / (factor * thickness * width));
+        let json = setup_01_json_with_belt_modulus(extensional_stiffness / (factor * thickness * width));
         let configuration = ConfigurationParser::from_json(&json).unwrap();
         let (mut tyre, mut bus) = rig(0.0, sign * 0.04, 4000.0, &configuration);
         close(
@@ -911,7 +927,11 @@ fn carcass_stiffnesses_follow_the_affine_pressure_law() {
         tyre.dynamics(&mut bus);
         let d = bus.data().tyres.at(Corner::FrontLeft);
         close(d.k_lateral, 50_000.0 + pressure * 0.05, 1e-12);
-        close(d.k_longitudinal, 100_000.0 + pressure * 0.1, 1e-12);
+        close(
+            d.k_longitudinal,
+            100_000.0 + pressure * 0.1,
+            1e-12,
+        );
         let t = pressure * d.r * tyre.structural.belt_width
             + tyre.structural.belt_density
                 * tyre.structural.belt_width
@@ -962,7 +982,11 @@ fn runtime_pressure_changes_ring_bending_via_lateral_stiffness() {
         )
         .0;
         let expected_bend = d.f_y * (centre - edge);
-        close(d.belt_bending_deflection_lateral, expected_bend, 1e-12);
+        close(
+            d.belt_bending_deflection_lateral,
+            expected_bend,
+            1e-12,
+        );
     }
 }
 
@@ -993,7 +1017,10 @@ fn pure_longitudinal_curve_is_driven_by_imposed_wheel_speed() {
                 .carcass_derivatives
                 .iter()
                 .all(|value| value.abs() < 1e-5));
-            assert!(report.force_error.iter().all(|value| value.abs() < 1e-3));
+            assert!(report
+                .force_error
+                .iter()
+                .all(|value| value.abs() < 1e-3));
             assert!(d.f_x.abs() <= d.mu_static * d.f_z * 1.001);
             if slip != 0.0 {
                 assert!(d.f_x * slip > 0.0);
@@ -1130,12 +1157,16 @@ fn tread_crown_setup_is_even_and_rear_is_flatter() {
     let quarter_width = 0.08; // [m] u = 0.5 on the custom front tyre
     let expected = 0.002 / 4.0 + 0.003 / 16.0 + 0.004 / 64.0;
     close(
-        front.contact_patch.crown_drop::<Fast>(quarter_width),
+        front
+            .contact_patch
+            .crown_drop::<Fast>(quarter_width),
         expected,
         1e-12,
     );
     close(
-        front.contact_patch.crown_drop::<Fast>(-quarter_width),
+        front
+            .contact_patch
+            .crown_drop::<Fast>(-quarter_width),
         expected,
         1e-12,
     );
@@ -1148,7 +1179,8 @@ fn tread_crown_setup_is_even_and_rear_is_flatter() {
     );
     let front_default = ContactPatch::default();
     assert!(
-        rear.contact_patch.crown_drop::<Fast>(0.75 * 0.380 / 2.0)
+        rear.contact_patch
+            .crown_drop::<Fast>(0.75 * 0.380 / 2.0)
             < front_default.crown_drop::<Fast>(0.75 * 0.280 / 2.0)
     );
 }
@@ -1212,19 +1244,31 @@ fn spin_reductions_default_to_half_and_accept_axis_specific_overrides() {
     let mut cfg = ConfigurationParser::new();
     let (tyre, _) = rig(0.0, 0.0, 4000.0, &cfg);
     close(tyre.structural.camber_radius_reduction, 0.5, 0.0);
-    close(tyre.structural.camber_curvature_reduction, 0.5, 0.0);
+    close(
+        tyre.structural.camber_curvature_reduction,
+        0.5,
+        0.0,
+    );
 
     cfg.set("tyres.fl.camber_curvature_reduction", 0.25);
     cfg.set("tyres.fl.camber_radius_reduction", 0.3);
     cfg.set("tyres.fl.eps_gamma_x", 0.8);
     let (tyre, _) = rig(0.0, 0.0, 4000.0, &cfg);
     close(tyre.structural.camber_radius_reduction, 0.8, 0.0);
-    close(tyre.structural.camber_curvature_reduction, 0.25, 0.0);
+    close(
+        tyre.structural.camber_curvature_reduction,
+        0.25,
+        0.0,
+    );
 
     cfg.set("tyres.fl.eps_gamma_y", 0.9);
     let (tyre, _) = rig(0.0, 0.0, 4000.0, &cfg);
     close(tyre.structural.camber_radius_reduction, 0.8, 0.0);
-    close(tyre.structural.camber_curvature_reduction, 0.9, 0.0);
+    close(
+        tyre.structural.camber_curvature_reduction,
+        0.9,
+        0.0,
+    );
 }
 
 #[test]
@@ -1234,7 +1278,10 @@ fn camber_drives_lateral_and_row_longitudinal_velocities_independently() {
         tyre.structural.camber_curvature_reduction = lateral_reduction;
         tyre.structural.camber_radius_reduction = longitudinal_reduction;
         tyre.structural.camber_lateral_roll_factor = 0.0;
-        bus.data_mut().tyres.at_mut(Corner::FrontLeft).camber = gamma;
+        bus.data_mut()
+            .tyres
+            .at_mut(Corner::FrontLeft)
+            .camber = gamma;
         tyre.forces(&mut bus);
         let d = bus.data().tyres.at(Corner::FrontLeft);
         (d.f_x_brush, d.f_y_brush, d.m_z_brush)
@@ -1339,8 +1386,7 @@ fn pressure_friction_is_used_in_the_composed_tyre() {
     )
     .unwrap();
     let (mut tyre, mut bus) = rig(0.0, 0.0, 4000.0, &configuration);
-    for (pressure, expected_factor) in [(200_000.0, 1.0), (200_000.0 + 2.0 * 6894.757293168, 0.97)]
-    {
+    for (pressure, expected_factor) in [(200_000.0, 1.0), (200_000.0 + 2.0 * 6894.757293168, 0.97)] {
         bus.data_mut()
             .tyres
             .at_mut(Corner::FrontLeft)
@@ -1367,14 +1413,21 @@ fn composed_pressure_is_conservative_and_uses_one_friction_penalty() {
                     let hi = 2.0 * f64::from(i + 1) / panels_f64 - 1.0;
                     ((primitive(hi) - primitive(lo)) / (hi - lo)).powi(2)
                 })
-                .sum::<f64>() / panels_f64;
+                .sum::<f64>()
+                / panels_f64;
             let mut configuration = ConfigurationParser::from_json(include_str!("../setup_01.json")).unwrap();
             configuration.set("tyres.fl.nnodes_x", panels_f64);
-            configuration.set("tyres.fl.longitudinal_pressure_exponent", exponent);
+            configuration.set(
+                "tyres.fl.longitudinal_pressure_exponent",
+                exponent,
+            );
             configuration.set("tyres.fl.friction_speed_coefficient", 0.0);
             configuration.set("tyres.fl.friction_hot_ratio", 1.0);
             // Measure the pressure penalty at fixed friction temperature.
-            configuration.set("tyres.fl.thermal.contact_flash_grip_feedback", 0.0);
+            configuration.set(
+                "tyres.fl.thermal.contact_flash_grip_feedback",
+                0.0,
+            );
             configuration.set("tyres.fl.friction_pressure_sensitivity", 1e-5);
             configuration.set("tyres.fl.friction_contact_pressure_slope", -5e-7);
             let (mut tyre, mut bus) = rig(0.0, 0.0, 4000.0, &configuration);
@@ -1388,11 +1441,20 @@ fn composed_pressure_is_conservative_and_uses_one_friction_penalty() {
                 tyre.forces(&mut bus);
                 let d = &bus.data().tyres.fl;
                 let ribs = tyre.contact_patch.midspan_pressure::<Fast>(d);
-                close(ribs.iter().map(|(r, _)| r.normal_force).sum(), d.f_z, 1e-12);
-                let pressure_squared = ribs.iter().map(|(r, _)| {
-                    r.mean_contact_pressure().powi(2) * r.area() * shape_mean_squared
-                }).sum::<f64>();
-                close(d.friction_capacity, d.mu_static * d.f_z - 5e-7 * pressure_squared, 1e-12);
+                close(
+                    ribs.iter().map(|(r, _)| r.normal_force).sum(),
+                    d.f_z,
+                    1e-12,
+                );
+                let pressure_squared = ribs
+                    .iter()
+                    .map(|(r, _)| r.mean_contact_pressure().powi(2) * r.area() * shape_mean_squared)
+                    .sum::<f64>();
+                close(
+                    d.friction_capacity,
+                    d.mu_static * d.f_z - 5e-7 * pressure_squared,
+                    1e-12,
+                );
             }
         }
     }
@@ -1402,11 +1464,17 @@ fn composed_pressure_is_conservative_and_uses_one_friction_penalty() {
 fn equilibrium_camber_thrust_stiffness_is_finite_and_symmetric() {
     let force = |gamma_deg: f64| {
         let (mut tyre, mut bus) = rig(0.0, 0.0, 4000.0, &setup());
-        bus.data_mut().tyres.at_mut(Corner::FrontLeft).camber = gamma_deg.to_radians();
+        bus.data_mut()
+            .tyres
+            .at_mut(Corner::FrontLeft)
+            .camber = gamma_deg.to_radians();
         let report = TyreEquilibriumSolver::default()
             .solve(&mut tyre, &mut bus)
             .unwrap();
-        assert!(report.force_error.iter().all(|error| error.abs() < 1e-3));
+        assert!(report
+            .force_error
+            .iter()
+            .all(|error| error.abs() < 1e-3));
         bus.data().tyres.at(Corner::FrontLeft).f_y
     };
     let hfy = |step_deg: f64| (force(step_deg) - force(-step_deg)) / (2.0 * step_deg);
@@ -1431,7 +1499,11 @@ fn belt_calibration_and_standstill_speed_come_from_setup() {
     )
     .unwrap();
     let (mut tyre, mut bus) = rig(0.0, 0.0, 4000.0, &configuration);
-    close(tyre.brush.sliding_seed_deformation, 0.00002, 1e-12);
+    close(
+        tyre.brush.sliding_seed_deformation,
+        0.00002,
+        1e-12,
+    );
     let ea = 2.0 * 1e8 * 0.005 * 0.3; // [N] calibrated axial rigidity
     close(tyre.structural.belt_axial_rigidity(), ea, 1e-12);
     let profile = tyre.structural.treadsim_belt::<Fast>(BeltInput {
@@ -1446,7 +1518,11 @@ fn belt_calibration_and_standstill_speed_come_from_setup() {
         half_length: 0.1,
         half_width: 0.15,
     });
-    close(profile.longitudinal_strain, 0.25 * 1000.0 / ea, 1e-12);
+    close(
+        profile.longitudinal_strain,
+        0.25 * 1000.0 / ea,
+        1e-12,
+    );
     bus.data_mut().tyres.fl.u = 0.0;
     tyre.kinematics(&mut bus);
     close(bus.data().tyres.fl.u_safe, 0.7, 1e-12);
@@ -1459,7 +1535,12 @@ fn main_setup_builds_all_four_tyres_from_matching_materials_and_axle_geometry() 
     let mut shoulder_drops = [0.0; 2];
     let mut common_station_drops = [0.0; 2];
     for (index, corner) in Corner::EACH.into_iter().enumerate() {
-        let read = |field| config.get(&format!("tyres.{}.{field}", corner.name()), f64::NAN);
+        let read = |field| {
+            config.get(
+                &format!("tyres.{}.{field}", corner.name()),
+                f64::NAN,
+            )
+        };
         for key in [
             "construction.belt.angle_deg",
             "construction.belt.ply_thickness",
@@ -1494,7 +1575,11 @@ fn main_setup_builds_all_four_tyres_from_matching_materials_and_axle_geometry() 
             "b_x",
             "b_y",
         ] {
-            assert!(read(key).is_nan(), "obsolete {key} in {}", corner.name());
+            assert!(
+                read(key).is_nan(),
+                "obsolete {key} in {}",
+                corner.name()
+            );
         }
         assert_eq!(read("use_belt_width_warp"), 1.0);
         let mut tyre = Tyre::new(corner);
@@ -1506,7 +1591,11 @@ fn main_setup_builds_all_four_tyres_from_matching_materials_and_axle_geometry() 
             if corner.is_front() { 0.280 } else { 0.375 },
             3e-5,
         );
-        close(tyre.structural.belt_width, section.belt_width, 1e-12);
+        close(
+            tyre.structural.belt_width,
+            section.belt_width,
+            1e-12,
+        );
         let drop = section.inflated[0][0] - section.inflated[section.shoulder_index][0];
         let common_drop = tyre.contact_patch.crown_drop::<Fast>(0.100);
         if corner.is_left() {
@@ -1514,7 +1603,11 @@ fn main_setup_builds_all_four_tyres_from_matching_materials_and_axle_geometry() 
             common_station_drops[index / 2] = common_drop;
         } else {
             close(drop, shoulder_drops[index / 2], 1e-12);
-            close(common_drop, common_station_drops[index / 2], 1e-12);
+            close(
+                common_drop,
+                common_station_drops[index / 2],
+                1e-12,
+            );
         }
     }
     // Compare crown drop at the same axial station within both treads.

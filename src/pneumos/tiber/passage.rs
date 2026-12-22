@@ -60,19 +60,17 @@ impl<const F: usize, const Y: usize, const A: usize> Projection<F, Y, A> {
 }
 
 /// Return the cached short-contact Chebyshev projection.
-fn short_projection() -> &'static Projection<SHORT_FORCE_BASIS, SHORT_YAW_BASIS, SHORT_AXIAL_BASIS>
-{
+fn short_projection() -> &'static Projection<SHORT_FORCE_BASIS, SHORT_YAW_BASIS, SHORT_AXIAL_BASIS> {
     static PROJECTION: OnceLock<Projection<SHORT_FORCE_BASIS, SHORT_YAW_BASIS, SHORT_AXIAL_BASIS>> =
         OnceLock::new();
     PROJECTION.get_or_init(|| Projection::new(SHORT_ARC))
 }
 
 /// Return the cached standard-contact Chebyshev projection.
-fn standard_projection(
-) -> &'static Projection<STANDARD_FORCE_BASIS, STANDARD_YAW_BASIS, STANDARD_AXIAL_BASIS> {
-    static PROJECTION: OnceLock<
-        Projection<STANDARD_FORCE_BASIS, STANDARD_YAW_BASIS, STANDARD_AXIAL_BASIS>,
-    > = OnceLock::new();
+fn standard_projection() -> &'static Projection<STANDARD_FORCE_BASIS, STANDARD_YAW_BASIS, STANDARD_AXIAL_BASIS>
+{
+    static PROJECTION: OnceLock<Projection<STANDARD_FORCE_BASIS, STANDARD_YAW_BASIS, STANDARD_AXIAL_BASIS>> =
+        OnceLock::new();
     PROJECTION.get_or_init(|| Projection::new(STANDARD_ARC))
 }
 
@@ -281,8 +279,14 @@ fn stencil_points<M: ModelType, const N: usize>(
     let (mut av, mut an) = tail(a);
     let (mut bv, mut bn) = tail(b);
     for (&ac, &bc) in a[1..shared].iter().zip(&b[1..shared]).rev() {
-        (av, an) = (std::array::from_fn(|i| ac + twice[i] * av[i] - an[i]), av);
-        (bv, bn) = (std::array::from_fn(|i| bc + twice[i] * bv[i] - bn[i]), bv);
+        (av, an) = (
+            std::array::from_fn(|i| ac + twice[i] * av[i] - an[i]),
+            av,
+        );
+        (bv, bn) = (
+            std::array::from_fn(|i| bc + twice[i] * bv[i] - bn[i]),
+            bv,
+        );
     }
     std::array::from_fn(|i| Some([a[0] + x[i] * av[i] - an[i], b[0] + x[i] * bv[i] - bn[i]]))
 }
@@ -331,7 +335,7 @@ pub(crate) struct BeltPassage<'a, V> {
     axial_basis: usize,
     lateral: LateralSeries<V, YAW_BASIS>,
     lateral_slope: Option<LateralSeries<V, YAW_BASIS>>,
-    lateral_at_centre: V, // [m] lateral displacement evaluated at patch centre
+    lateral_at_centre: V,   // [m] lateral displacement evaluated at patch centre
     geometric_curvature: V, // [1/m] non-Fourier lateral curvature contribution
     axial: Option<([V; AXIAL_BASIS], [V; AXIAL_BASIS], V)>,
     rotation_gradient: Option<([V; FORCE_BASIS], [V; YAW_BASIS])>,
@@ -411,7 +415,8 @@ impl<'a, V: Scalar> BeltPassage<'a, V> {
             }
         };
         let lateral_slope = (S::HARMONIC_BELT && needs_lateral_slope).then(|| lateral.slope());
-        let lateral_at_centre = if S::HARMONIC_BELT { // [m] lateral displacement evaluated at patch centre
+        let lateral_at_centre = if S::HARMONIC_BELT {
+            // [m] lateral displacement evaluated at patch centre
             series(&lateral.cosine[..F], -V::ONE)
         } else {
             V::ZERO
@@ -425,12 +430,22 @@ impl<'a, V: Scalar> BeltPassage<'a, V> {
                 axial.inverse_radius,
             )
         });
-        let rotation_gradient = belt.bending.rotation_gradient.as_ref().map(|gradient| {
-            (
-                extend_basis(combine::<M, _, _>(&transform.lateral_cos, &gradient.cosine)),
-                extend_basis(combine::<M, _, _>(&transform.lateral_sin, &gradient.sine)),
-            )
-        });
+        let rotation_gradient = belt
+            .bending
+            .rotation_gradient
+            .as_ref()
+            .map(|gradient| {
+                (
+                    extend_basis(combine::<M, _, _>(
+                        &transform.lateral_cos,
+                        &gradient.cosine,
+                    )),
+                    extend_basis(combine::<M, _, _>(
+                        &transform.lateral_sin,
+                        &gradient.sine,
+                    )),
+                )
+            });
         let width = belt.bending.width.as_ref().map(|warp| {
             let mut lateral_cos: [V; FORCE_BASIS] = extend_basis(combine::<M, _, _>(
                 &transform.lateral_cos,
@@ -439,7 +454,10 @@ impl<'a, V: Scalar> BeltPassage<'a, V> {
             lateral_cos[0] = lateral_cos[0] + warp.lateral_mean;
             let lateral = LateralSeries {
                 cosine: lateral_cos,
-                sine: extend_basis(combine::<M, _, _>(&transform.width_sin, &warp.lateral_sine)),
+                sine: extend_basis(combine::<M, _, _>(
+                    &transform.width_sin,
+                    &warp.lateral_sine,
+                )),
             };
             WidthPassage {
                 half_width: warp.half_width,
@@ -448,17 +466,13 @@ impl<'a, V: Scalar> BeltPassage<'a, V> {
                 axial_cos: extend_basis(combine::<M, _, _>(
                     &transform.lateral_cos,
                     &std::array::from_fn(|m| {
-                        warp.axial_sine[m]
-                            * V::from_f64((m + 1) as f64)
-                            * belt.bending.inverse_radius
+                        warp.axial_sine[m] * V::from_f64((m + 1) as f64) * belt.bending.inverse_radius
                     }),
                 )),
                 axial_sin: extend_basis(combine::<M, _, _>(
                     &transform.width_sin,
                     &std::array::from_fn(|m| {
-                        -warp.axial_cosine[m]
-                            * V::from_f64((m + 1) as f64)
-                            * belt.bending.inverse_radius
+                        -warp.axial_cosine[m] * V::from_f64((m + 1) as f64) * belt.bending.inverse_radius
                     }),
                 )),
             }
@@ -509,8 +523,7 @@ impl<'a, V: Scalar> BeltPassage<'a, V> {
                         (self.belt.slope, self.geometric_curvature * x)
                     } else {
                         (
-                            self.belt.effective_center
-                                + V::from_f64(0.5) * self.geometric_curvature * x * x,
+                            self.belt.effective_center + V::from_f64(0.5) * self.geometric_curvature * x * x,
                             self.belt.slope * x,
                         )
                     };
@@ -521,7 +534,10 @@ impl<'a, V: Scalar> BeltPassage<'a, V> {
                 (Some((position, _)), false) => position,
                 (Some((_, slope)), true) => slope.as_ref().expect("prepared belt slope"),
                 (None, false) => &self.lateral,
-                (None, true) => self.lateral_slope.as_ref().expect("prepared belt slope"),
+                (None, true) => self
+                    .lateral_slope
+                    .as_ref()
+                    .expect("prepared belt slope"),
             };
             let coordinates = positions.map(|x| x * scale);
             let modes = stencil_points::<M, N>(
@@ -569,39 +585,42 @@ impl<'a, V: Scalar> BeltPassage<'a, V> {
         y: V,
         direction: V,
     ) -> impl Fn([V; N]) -> [[V; 2]; N] + '_ {
-        let combined = self.rotation_gradient.as_ref().map(|(cosine, sine)| {
-            let mut even = [V::ZERO; AXIAL_BASIS];
-            let mut odd = sine.map(|value| y * value);
-            if let Some((mean_odd, mean_even, _)) = &self.axial {
-                for (result, &value) in even.iter_mut().zip(mean_even) {
-                    *result = -direction * value;
+        let combined = self
+            .rotation_gradient
+            .as_ref()
+            .map(|(cosine, sine)| {
+                let mut even = [V::ZERO; AXIAL_BASIS];
+                let mut odd = sine.map(|value| y * value);
+                if let Some((mean_odd, mean_even, _)) = &self.axial {
+                    for (result, &value) in even.iter_mut().zip(mean_even) {
+                        *result = -direction * value;
+                    }
+                    for (result, &value) in odd.iter_mut().zip(mean_odd) {
+                        *result = *result + value;
+                    }
+                } else {
+                    even[0] = self.belt.longitudinal_strain;
                 }
-                for (result, &value) in odd.iter_mut().zip(mean_odd) {
-                    *result = *result + value;
+                for (result, &value) in even.iter_mut().zip(cosine) {
+                    *result = *result + y * value;
                 }
-            } else {
-                even[0] = self.belt.longitudinal_strain;
-            }
-            for (result, &value) in even.iter_mut().zip(cosine) {
-                *result = *result + y * value;
-            }
-            if let Some(width) = &self.width {
-                let [_, arm] = width_shapes(y, width.half_width);
-                for (value, term) in even.iter_mut().zip(width.axial_cos) {
-                    *value = *value + arm * term;
+                if let Some(width) = &self.width {
+                    let [_, arm] = width_shapes(y, width.half_width);
+                    for (value, term) in even.iter_mut().zip(width.axial_cos) {
+                        *value = *value + arm * term;
+                    }
+                    for (value, term) in odd.iter_mut().zip(width.axial_sin) {
+                        *value = *value + arm * term;
+                    }
                 }
-                for (value, term) in odd.iter_mut().zip(width.axial_sin) {
-                    *value = *value + arm * term;
-                }
-            }
-            (even, odd)
-        });
+                (even, odd)
+            });
         move |positions| {
             let Some((even, odd)) = &combined else {
                 return positions.map(|x| self.mirrored_strain::<M>(x, direction));
             };
-            let coordinates = positions
-                .map(|x| x * self.belt.bending.inverse_radius * V::from_f64(self.inverse_arc));
+            let coordinates =
+                positions.map(|x| x * self.belt.bending.inverse_radius * V::from_f64(self.inverse_arc));
             let modes = stencil_points::<M, N>(
                 &even[..self.axial_basis],
                 &odd[..self.yaw_basis],
@@ -612,7 +631,8 @@ impl<'a, V: Scalar> BeltPassage<'a, V> {
                 let x = positions[i];
                 let Some([cosine, sine]) = modes[i] else {
                     let evaluate = |position| {
-                        self.belt.longitudinal_strain_at(position, direction)
+                        self.belt
+                            .longitudinal_strain_at(position, direction)
                             + y * self.belt.rotation_gradient_at(position)
                             + self.belt.width_at(position, y)[2]
                     };
@@ -746,9 +766,8 @@ mod tests {
             )),
         };
         for half_chord in [0.08, 0.087499, 0.087501, 0.139999, 0.140001, 0.17] {
-            let passage = BeltPassage::new::<Ad, super::super::StructuralModel>(
-                &profile, true, true, half_chord,
-            );
+            let passage =
+                BeltPassage::new::<Ad, super::super::StructuralModel>(&profile, true, true, half_chord);
             for i in -100..=100 {
                 let x = active(i as f64 * (0.20 / 100.0), 0);
                 let compare = |lhs, rhs| {
@@ -764,8 +783,8 @@ mod tests {
                     }
                 };
                 let lateral_arm = active(0.12, 1);
-                let lateral = passage
-                    .lateral_for_rib::<Ad, super::super::StructuralModel, 1, true>(lateral_arm);
+                let lateral =
+                    passage.lateral_for_rib::<Ad, super::super::StructuralModel, 1, true>(lateral_arm);
                 for (position, at) in lateral([x], false)[0].into_iter().zip([x, -x]) {
                     compare(
                         position,

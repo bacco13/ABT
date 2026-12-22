@@ -10,14 +10,14 @@
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Casing {
     pub bead_radius: f64, // [m] rim bead radius
-    pub bead_width: f64, // [m] distance between left and right beads
+    pub bead_width: f64,  // [m] distance between left and right beads
     pub free_length: f64,
     pub ply_angle: f64,
-    pub ply_thickness: f64, // [m] thickness of each ply
-    pub fibre_modulus: f64, // [Pa] longitudinal cord modulus
+    pub ply_thickness: f64,      // [m] thickness of each ply
+    pub fibre_modulus: f64,      // [Pa] longitudinal cord modulus
     pub transverse_modulus: f64, // [Pa] transverse modulus
-    pub shear_modulus: f64, // [Pa] rubber shear storage modulus
-    pub poisson: f64, // [-] Poisson ratio
+    pub shear_modulus: f64,      // [Pa] rubber shear storage modulus
+    pub poisson: f64,            // [-] Poisson ratio
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -54,12 +54,7 @@ impl Casing {
         let wall = 24.0 * dss / (width * self.free_length.powi(3));
         let shear = 2.0 * qs * thickness / (width * self.free_length);
         let support = Support { air, wall, shear };
-        (air.is_finite()
-            && wall.is_finite()
-            && shear.is_finite()
-            && air >= 0.0
-            && wall > 0.0
-            && shear > 0.0)
+        (air.is_finite() && wall.is_finite() && shear.is_finite() && air >= 0.0 && wall > 0.0 && shear > 0.0)
             .then_some(support)
     }
 
@@ -149,7 +144,9 @@ mod tests {
             shear_modulus: 12e6,
             poisson: 0.30,
         };
-        let support = casing.support(0.355, 0.38, [0.003, 0.004, 0.014]).unwrap();
+        let support = casing
+            .support(0.355, 0.38, [0.003, 0.004, 0.014])
+            .unwrap();
         assert!((support.air - 4.3196).abs() < 0.003);
         assert!(support.wall > 0.0 && support.shear > support.wall);
         let reversed = Casing {

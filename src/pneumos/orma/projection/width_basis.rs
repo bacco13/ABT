@@ -34,8 +34,18 @@ pub(super) fn strip_hat_moments<V: Scalar>(
         let moment = l * area + d * d * (f0 + c(2.0) * f1) / c(6.0); // [m²] first lateral moment of the basis integral
         [area, moment]
     };
-    let [a, ma] = piece(left, centre, if first { V::ONE } else { V::ZERO }, V::ONE);
-    let [b, mb] = piece(centre, right, V::ONE, if last { V::ONE } else { V::ZERO });
+    let [a, ma] = piece(
+        left,
+        centre,
+        if first { V::ONE } else { V::ZERO },
+        V::ONE,
+    );
+    let [b, mb] = piece(
+        centre,
+        right,
+        V::ONE,
+        if last { V::ONE } else { V::ZERO },
+    );
     [a + b, ma + mb]
 }
 

@@ -8,10 +8,7 @@ type Fast = Passive<f64>;
 type Ad = Tangent<f64, 3>;
 const PSI: f64 = 6894.757293168;
 
-fn rig<M: ModelType<Scalar = f64>>(
-    corner: Corner,
-    roll: bool,
-) -> (Tyre<NaturalShape>, Bus<VehicleBus<M>>) {
+fn rig<M: ModelType<Scalar = f64>>(corner: Corner, roll: bool) -> (Tyre<NaturalShape>, Bus<VehicleBus<M>>) {
     rig_with_rows(corner, roll, 8)
 }
 
@@ -35,7 +32,10 @@ fn configured_rig<M: ModelType<Scalar = f64>>(
         &format!("{prefix}.use_coupled_shell_contact"),
         f64::from(!clt),
     );
-    setup.set(&format!("{prefix}.use_clt_bending_patch"), f64::from(clt));
+    setup.set(
+        &format!("{prefix}.use_clt_bending_patch"),
+        f64::from(clt),
+    );
     setup.set(&format!("{prefix}.nrows"), rows as f64);
     setup.set(
         &format!("{prefix}.use_shell_contact_roll"),
@@ -66,14 +66,26 @@ fn coupled_contact_carries_the_load_and_mirrors_camber() {
                 d.f_z = fz;
                 d.camber = camber.to_radians();
                 let height = d.r_loaded;
-                let patch = tyre.contact_patch.evaluate::<Fast>(d, true).unwrap();
-                tyre.contact_patch.pressure_centre::<Fast>(d, &patch);
+                let patch = tyre
+                    .contact_patch
+                    .evaluate::<Fast>(d, true)
+                    .unwrap();
+                tyre.contact_patch
+                    .pressure_centre::<Fast>(d, &patch);
                 assert_eq!(d.r_loaded, height);
                 assert_eq!(d.f_z, fz);
-                assert!((patch.ribs.iter().map(|r| r.normal_force).sum::<f64>() - fz).abs() < 1e-7);
                 assert!(
-                    (patch.ribs.iter().map(|r| r.area()).sum::<f64>() - d.contact_patch_area).abs()
-                        < 1e-12
+                    (patch
+                        .ribs
+                        .iter()
+                        .map(|r| r.normal_force)
+                        .sum::<f64>()
+                        - fz)
+                        .abs()
+                        < 1e-7
+                );
+                assert!(
+                    (patch.ribs.iter().map(|r| r.area()).sum::<f64>() - d.contact_patch_area).abs() < 1e-12
                 );
                 assert!(fz / d.contact_patch_area >= d.inflation_pressure);
                 match camber {
@@ -114,8 +126,15 @@ fn clt_contact_closes_load_and_mirrors_the_pressure_shift() {
             let mut points = Vec::new();
             for degrees in [3.0_f64, -3.0, 0.0] {
                 d.camber = degrees.to_radians();
-                let patch = tyre.contact_patch.evaluate::<Fast>(d, true).unwrap();
-                let sum = patch.ribs.iter().map(|row| row.normal_force).sum::<f64>();
+                let patch = tyre
+                    .contact_patch
+                    .evaluate::<Fast>(d, true)
+                    .unwrap();
+                let sum = patch
+                    .ribs
+                    .iter()
+                    .map(|row| row.normal_force)
+                    .sum::<f64>();
                 assert!((sum - force).abs() < 1e-8);
                 assert!(force / d.contact_patch_area >= d.inflation_pressure);
                 let centroid = patch
@@ -146,7 +165,10 @@ fn moving_brush_rows_have_equal_width_and_conserve_load() {
         let d = bus.data_mut().tyres.at_mut(corner);
         d.f_z = 7100.0;
         d.camber = 3.0_f64.to_radians();
-        let patch = tyre.contact_patch.evaluate::<Fast>(d, true).unwrap();
+        let patch = tyre
+            .contact_patch
+            .evaluate::<Fast>(d, true)
+            .unwrap();
         assert_eq!(patch.ribs.len(), count);
         if let Some((width, area)) = geometry {
             assert!((width - d.contact_patch_width).abs() < 1e-12);
@@ -155,12 +177,14 @@ fn moving_brush_rows_have_equal_width_and_conserve_load() {
         geometry = Some((d.contact_patch_width, d.contact_patch_area));
         for pair in patch.ribs.windows(2) {
             assert_eq!(pair[0].width, pair[1].width);
-            assert!(
-                (pair[1].center - pair[0].center - pair[0].width * d.camber.cos()).abs() < 1e-12
-            );
+            assert!((pair[1].center - pair[0].center - pair[0].width * d.camber.cos()).abs() < 1e-12);
         }
 
-        let normal_force = patch.ribs.iter().map(|row| row.normal_force).sum::<f64>();
+        let normal_force = patch
+            .ribs
+            .iter()
+            .map(|row| row.normal_force)
+            .sum::<f64>();
         assert!((normal_force - d.f_z).abs() < 1e-8);
         for (i, row) in patch.ribs.iter().enumerate() {
             let edge = 0.5 * row.length;
@@ -196,8 +220,12 @@ fn load_camber_and_inflation_tangents_match_finite_differences() {
         Ad::seed(&mut d.f_z, 0);
         Ad::seed(&mut d.camber, 1);
         Ad::seed(&mut d.inflation_pressure, 2);
-        let patch = tyre.contact_patch.evaluate::<Ad>(d, true).unwrap();
-        tyre.contact_patch.pressure_centre::<Ad>(d, &patch);
+        let patch = tyre
+            .contact_patch
+            .evaluate::<Ad>(d, true)
+            .unwrap();
+        tyre.contact_patch
+            .pressure_centre::<Ad>(d, &patch);
         [
             d.contact_patch_area,
             d.contact_patch_length,
@@ -309,7 +337,10 @@ fn uniform_membrane_pressure_preserves_footprint_and_load_with_shell_mechanics()
         let mut projected_bus = Bus::new::<Fast>(VehicleBus::default());
         projected.parametrise(&mut projected_bus, &setup);
         setup.set(
-            &format!("tyres.{}.use_uniform_membrane_pressure", corner.name()),
+            &format!(
+                "tyres.{}.use_uniform_membrane_pressure",
+                corner.name()
+            ),
             1.0,
         );
         let mut membrane = Tyre::<NaturalShape>::at_corner(corner);
@@ -337,7 +368,14 @@ fn uniform_membrane_pressure_preserves_footprint_and_load_with_shell_mechanics()
                 let passage = membrane.contact_patch.passage::<Fast>(b);
                 let mean = fz / b.contact_patch_area;
                 assert!(
-                    (passage.ribs.iter().map(|r| r.normal_force).sum::<f64>() - fz).abs() < 1e-7
+                    (passage
+                        .ribs
+                        .iter()
+                        .map(|r| r.normal_force)
+                        .sum::<f64>()
+                        - fz)
+                        .abs()
+                        < 1e-7
                 );
                 assert!(passage
                     .ribs
@@ -357,7 +395,10 @@ fn uniform_membrane_pressure_preserves_footprint_and_load_with_shell_mechanics()
                 // Panel means at equal x/a are identical across the width.
                 // The central two panels of a quartic law are nearly 1.25*p.
                 let mean = fz / b.contact_patch_area;
-                let peak = panels.iter().map(|p| p.pressure).fold(0.0_f64, f64::max);
+                let peak = panels
+                    .iter()
+                    .map(|p| p.pressure)
+                    .fold(0.0_f64, f64::max);
                 assert!(peak > 1.24 * mean && peak <= 1.25 * mean);
             }
         }

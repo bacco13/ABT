@@ -22,10 +22,10 @@ pub struct ContactMeridian {
 
 #[derive(Debug)]
 pub struct ContactMeridianSegment {
-    pub hoop: f64, // [N/m] laminate hoop extensional rigidity per unit width
-    pub meridian: f64, // [N/m] laminate meridional extensional rigidity per width
-    pub coupling: f64, // [N/m] laminate hoop/meridian extensional coupling
-    pub shear: f64, // [N/m] laminate shear rigidity per unit width
+    pub hoop: f64,      // [N/m] laminate hoop extensional rigidity per unit width
+    pub meridian: f64,  // [N/m] laminate meridional extensional rigidity per width
+    pub coupling: f64,  // [N/m] laminate hoop/meridian extensional coupling
+    pub shear: f64,     // [N/m] laminate shear rigidity per unit width
     pub thickness: f64, // [m] total laminate thickness
     /// Laminate and tread mass per unit reference area.
     pub area_density: f64, // [kg/m²] mass per unit shell area
@@ -34,10 +34,7 @@ pub struct ContactMeridianSegment {
 impl NaturalConstruction {
     /// Build the full meridian and linear tangent [N/m] at the reference nonrotating inflated
     /// equilibrium.
-    pub(crate) fn contact_meridian(
-        &self,
-        section: &NaturalSection,
-    ) -> Result<ContactMeridian, &'static str> {
+    pub(crate) fn contact_meridian(&self, section: &NaturalSection) -> Result<ContactMeridian, &'static str> {
         self.contact_meridian_at_spin(section, 0.0)
     }
 
@@ -74,10 +71,18 @@ impl NaturalConstruction {
                 Ad::seed(v, i);
             }
             let points: Vec<Point<Active>> = std::iter::once(inflated[0].map(Ad::c))
-                .chain(coordinates.chunks_exact(2).map(|xy| [xy[0], xy[1]]))
+                .chain(
+                    coordinates
+                        .chunks_exact(2)
+                        .map(|xy| [xy[0], xy[1]]),
+                )
                 .chain(std::iter::once(inflated[2 * mid].map(Ad::c)))
                 .collect();
-            let left: Vec<_> = points[..=mid].iter().rev().map(|&[r, y]| [r, -y]).collect();
+            let left: Vec<_> = points[..=mid]
+                .iter()
+                .rev()
+                .map(|&[r, y]| [r, -y])
+                .collect();
             let right = &points[mid..];
             let centre_jump = inclination(right[0], right[1]) - inclination(left[0], left[1]);
             // Replace the implicit mirror constraint at the centre with the
@@ -85,10 +90,11 @@ impl NaturalConstruction {
             let k = std::f64::consts::PI * model.reference[0][0] * model.belt.bending
                 / model.reference_lengths[0];
             let energy = Ad::c(0.5)
-                * (model.energy(&left, section.pressure, true)
-                    + model.energy(right, section.pressure, true))
+                * (model.energy(&left, section.pressure, true) + model.energy(right, section.pressure, true))
                 - Ad::c(k) * centre_jump * centre_jump;
-            (0..q.len()).map(|i| Ad::derivative(energy, i)).collect()
+            (0..q.len())
+                .map(|i| Ad::derivative(energy, i))
+                .collect()
         };
         let mut tangent = hessian(&coordinates, gradient); // [N/m] bead-constrained meridian tangent
         for entry in tangent.iter_mut().flatten() {

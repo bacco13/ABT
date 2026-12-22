@@ -78,7 +78,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let fixed_carcass_fx = d.f_x;
                 let omega = d.omega;
                 let d = bus.data_mut().tyres.at_mut(Corner::FrontLeft);
-                (d.dx, d.dy, d.dtheta) = (previous_state[0], previous_state[1], previous_state[2]);
+                (d.dx, d.dy, d.dtheta) = (
+                    previous_state[0],
+                    previous_state[1],
+                    previous_state[2],
+                );
                 let equilibrium = match solver.solve(&mut tyre, &mut bus) {
                     Ok(report) => {
                         let d = bus.data().tyres.at(Corner::FrontLeft);
@@ -104,8 +108,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let mut svg = String::new();
-    writeln!(svg, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1200\" height=\"600\" viewBox=\"0 0 1200 600\">")?;
-    svg.push_str("<rect width=\"100%\" height=\"100%\" fill=\"white\"/><g font-family=\"sans-serif\" fill=\"#222\">\n");
+    writeln!(
+        svg,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1200\" height=\"600\" viewBox=\"0 0 1200 600\">"
+    )?;
+    svg.push_str(
+        "<rect width=\"100%\" height=\"100%\" fill=\"white\"/><g font-family=\"sans-serif\" fill=\"#222\">\n",
+    );
     writeln!(svg, "<text x=\"600\" y=\"32\" text-anchor=\"middle\" font-size=\"22\">Pure-longitudinal tyre force, 30 m/s (wheel speed imposed)</text>")?;
     writeln!(svg, "<text x=\"600\" y=\"54\" text-anchor=\"middle\" font-size=\"13\">Front Left belt EA derived from setup: {belt_axial_rigidity:.0} N</text>")?;
     panel(
@@ -126,7 +135,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     svg.push_str("<text x=\"900\" y=\"560\" text-anchor=\"middle\" font-size=\"13\">Carcass = brush at converged points; gaps = no convergence</text>\n</g></svg>\n");
     fs::write(&svg_path, svg)?;
     fs::write(&csv_path, csv)?;
-    println!("Wrote {} and {}", svg_path.display(), csv_path.display());
+    println!(
+        "Wrote {} and {}",
+        svg_path.display(),
+        csv_path.display()
+    );
     Ok(())
 }
 
@@ -167,7 +180,11 @@ fn panel(
                 Some(point.fixed_fx)
             };
             if let Some(force) = force {
-                segment.push(format!("{:.2},{:.2}", map_x(point.slip), map_y(force)));
+                segment.push(format!(
+                    "{:.2},{:.2}",
+                    map_x(point.slip),
+                    map_y(force)
+                ));
             } else if !segment.is_empty() {
                 writeln!(
                     svg,
@@ -197,7 +214,11 @@ fn panel(
     }
     if !equilibrium {
         let y = map_y(0.0);
-        writeln!(svg, "<line x1=\"{left}\" y1=\"{y}\" x2=\"{}\" y2=\"{y}\" stroke=\"#222\" stroke-dasharray=\"5 5\"/>", left + width)?;
+        writeln!(
+            svg,
+            "<line x1=\"{left}\" y1=\"{y}\" x2=\"{}\" y2=\"{y}\" stroke=\"#222\" stroke-dasharray=\"5 5\"/>",
+            left + width
+        )?;
     }
     writeln!(svg, "<text x=\"{}\" y=\"525\" text-anchor=\"middle\" font-size=\"14\">Longitudinal slip κ = (ωR0 − u)/u</text>", left + width / 2.0)?;
     writeln!(svg, "<text x=\"{}\" y=\"{}\" text-anchor=\"middle\" transform=\"rotate(-90 {} {})\" font-size=\"14\">Longitudinal force Fx (N)</text>", left - 55.0, top + height / 2.0, left - 55.0, top + height / 2.0)?;

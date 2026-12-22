@@ -76,14 +76,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     continue;
                 }
-                for (y, chord, line_load) in
-                    tyre.contact_patch.tensioned_ring_outline::<Fast>(data, 160)
+                for (y, chord, line_load) in tyre
+                    .contact_patch
+                    .tensioned_ring_outline::<Fast>(data, 160)
                 {
                     println!(
                         "{psi},{camber},{load},{},{},{},{y},{chord},{line_load}",
-                        data.contact_patch_width,
-                        data.contact_patch_length,
-                        data.contact_patch_area
+                        data.contact_patch_width, data.contact_patch_length, data.contact_patch_area
                     );
                 }
             }

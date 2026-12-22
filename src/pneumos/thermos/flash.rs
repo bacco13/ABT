@@ -43,7 +43,7 @@ const UNIFORM_WEIGHTS: [f64; INLINE_PANELS] = [
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ContactFlash {
-    heat_response: f64, // [K m² s½/J] surface heat-kernel gain including tyre partition
+    heat_response: f64,  // [K m² s½/J] surface heat-kernel gain including tyre partition
     diffusion_time: f64, // [s] characteristic diffusion time depth²/(4 diffusivity)
     pub(crate) grip_feedback: bool, // [-] include flash rise in local friction
 }
@@ -90,8 +90,7 @@ impl ContactFlash {
                 split,
                 root_step: [
                     ((boundary - history_edges[0]) / V::from_f64(split as f64)).sqrt(),
-                    ((history_edges[count] - boundary) / V::from_f64((count - split) as f64))
-                        .sqrt(),
+                    ((history_edges[count] - boundary) / V::from_f64((count - split) as f64)).sqrt(),
                 ],
             }
         });
@@ -157,13 +156,15 @@ fn depth_weight<V: Scalar>(lag: usize, diffusion_age: V) -> V {
     let mid = 0.5 * (hi + lo);
     let half = 0.5 / (hi + lo);
     let points: &[(f64, f64)] = if lag == 0 { &GAUSS_12 } else { &GAUSS_4 };
-    let sum = points.iter().fold(V::ZERO, |sum, &(node, weight)| {
-        let left = mid - half * node;
-        let right = mid + half * node;
-        let pair = (-diffusion_age * V::from_f64(1.0 / (left * left))).exp()
-            + (-diffusion_age * V::from_f64(1.0 / (right * right))).exp();
-        sum + V::from_f64(weight) * pair
-    });
+    let sum = points
+        .iter()
+        .fold(V::ZERO, |sum, &(node, weight)| {
+            let left = mid - half * node;
+            let right = mid + half * node;
+            let pair = (-diffusion_age * V::from_f64(1.0 / (left * left))).exp()
+                + (-diffusion_age * V::from_f64(1.0 / (right * right))).exp();
+            sum + V::from_f64(weight) * pair
+        });
     V::from_f64(half) * sum
 }
 
@@ -233,22 +234,27 @@ impl<V: Scalar> FlashPassage<V> {
                     fluxes.push((*index, flux));
                 }
                 *index += 1;
-                let (older, within_zone) =
-                    uniform_zones
-                        .as_ref()
-                        .map_or((&fluxes[..], V::ZERO), |zones| {
-                            let downstream = *index > zones.split;
-                            let split = if downstream {
-                                fluxes.partition_point(|&(start, _)| start < zones.split)
-                            } else {
-                                0
-                            };
-                            let (older, current) = fluxes.split_at(split);
-                            let sum = current.iter().rev().fold(V::ZERO, |sum, &(start, flux)| {
+                let (older, within_zone) = uniform_zones
+                    .as_ref()
+                    .map_or((&fluxes[..], V::ZERO), |zones| {
+                        let downstream = *index > zones.split;
+                        let split = if downstream {
+                            fluxes.partition_point(|&(start, _)| start < zones.split)
+                        } else {
+                            0
+                        };
+                        let (older, current) = fluxes.split_at(split);
+                        let sum = current
+                            .iter()
+                            .rev()
+                            .fold(V::ZERO, |sum, &(start, flux)| {
                                 sum + flux * V::from_f64(UNIFORM_WEIGHTS[*index - start - 1])
                             });
-                            (older, zones.root_step[usize::from(downstream)] * sum)
-                        });
+                        (
+                            older,
+                            zones.root_step[usize::from(downstream)] * sum,
+                        )
+                    });
                 *scale * variable_surface_sum(edges, *index, older, within_zone)
             }
             FlashHistory::Depth { weights, fluxes } => {
@@ -257,19 +263,16 @@ impl<V: Scalar> FlashPassage<V> {
                     .iter()
                     .rev()
                     .zip(weights.iter())
-                    .fold(V::ZERO, |rise, (&flux, &weight)| rise + flux * weight)
+                    .fold(V::ZERO, |rise, (&flux, &weight)| {
+                        rise + flux * weight
+                    })
             }
         };
     }
 }
 
 /// Convolve the variable-duration surface heat-flux history with the half-space kernel.
-fn variable_surface_sum<V: Scalar>(
-    edges: &[V],
-    index: usize,
-    fluxes: &[(usize, V)],
-    mut rise: V,
-) -> V {
+fn variable_surface_sum<V: Scalar>(edges: &[V], index: usize, fluxes: &[(usize, V)], mut rise: V) -> V {
     let time = edges[index];
     let mut younger_edge = index;
     let mut younger_age = V::ZERO;
@@ -346,8 +349,7 @@ mod tests {
         let mut passage = ContactFlash::new(material_effusivity, 0.5, false).start(panel_time, 100);
         for i in 1..=100 {
             passage.advance(flux);
-            let exact =
-                flux * (panel_time * i as f64 / std::f64::consts::PI).sqrt() / material_effusivity;
+            let exact = flux * (panel_time * i as f64 / std::f64::consts::PI).sqrt() / material_effusivity;
             assert!((passage.rise() / exact - 1.0).abs() < 0.0036);
         }
     }
@@ -408,14 +410,11 @@ mod tests {
                         if i <= split {
                             boundary * (i as f64 / split as f64)
                         } else {
-                            boundary
-                                + (D::c(1.0) - boundary)
-                                    * ((i - split) as f64 / (count - split) as f64)
+                            boundary + (D::c(1.0) - boundary) * ((i - split) as f64 / (count - split) as f64)
                         }
                     })
                     .collect();
-                let mut reference =
-                    response.start_variable(duration, edges.iter().copied(), None, true);
+                let mut reference = response.start_variable(duration, edges.iter().copied(), None, true);
                 let mut zoned = response.start_variable(duration, edges, Some(split), true);
                 for i in 0..count {
                     let mut flux = D::c(if i % 3 == 0 { 0.0 } else { 20_000.0 * i as f64 });
@@ -447,7 +446,10 @@ mod tests {
             passage.advance(0.0);
             let lag = i as f64;
             let exact = scale / ((lag + 1.0).sqrt() + lag.sqrt());
-            assert!((passage.rise() / exact - 1.0).abs() < 0.0036, "lag {i}");
+            assert!(
+                (passage.rise() / exact - 1.0).abs() < 0.0036,
+                "lag {i}"
+            );
         }
     }
 

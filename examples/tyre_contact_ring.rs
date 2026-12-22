@@ -17,9 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if !foundation.is_finite() || foundation <= 0.0 {
         return Err("ring foundation must be finite and positive in N/m³".into());
     }
-    println!(
-        "ring,psi,camber_deg,load_n,area_m2,length_m,width_m,approach_m,y_m,chord_m,line_load_n_m"
-    );
+    println!("ring,psi,camber_deg,load_n,area_m2,length_m,width_m,approach_m,y_m,chord_m,line_load_n_m");
     for use_ring in [false, true] {
         for psi in [20, 25, 30] {
             for camber in [0_f64, 3.] {
@@ -44,9 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut bus = Bus::new::<Fast>(VehicleBus::<Fast>::default());
                 tyre.parametrise(&mut bus, &config);
                 if use_ring && psi == 25 && camber == 0.0 {
-                    if let Some([air, wall, shear]) =
-                        tyre.contact_patch.casing_support_coefficients()
-                    {
+                    if let Some([air, wall, shear]) = tyre.contact_patch.casing_support_coefficients() {
                         eprintln!("casing_support,{air},{wall},{shear}");
                     }
                 }
@@ -58,13 +54,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     tyre.contact_patch(&mut bus);
                     let data = bus.data().tyres.at(Corner::FrontLeft);
                     let outline = if use_ring {
-                        tyre.contact_patch.tensioned_ring_outline::<Fast>(data, 400)
+                        tyre.contact_patch
+                            .tensioned_ring_outline::<Fast>(data, 400)
                     } else {
-                        let patch = tyre.contact_patch.footprint::<Fast>(
-                            force,
-                            data.inflation_pressure,
-                            data.r,
-                        );
+                        let patch =
+                            tyre.contact_patch
+                                .footprint::<Fast>(force, data.inflation_pressure, data.r);
                         (0..=400)
                             .map(|i| {
                                 let y = patch.width * (f64::from(i) / 400. - 0.5);

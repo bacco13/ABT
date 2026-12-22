@@ -35,7 +35,9 @@ impl CornerSetup<'_> {
     /// Read a corner override, falling back to the common tyre setting and
     /// then the supplied default. Intended for shared strategy selectors.
     pub fn get_shared_string(&self, key: &str, default: &str) -> String {
-        let common = self.parser.get_string(&format!("tyres.{key}"), default);
+        let common = self
+            .parser
+            .get_string(&format!("tyres.{key}"), default);
         self.get_string(key, &common)
     }
 

@@ -40,22 +40,22 @@ pub struct Tiber {
     /// Pressure slopes in `K(p) = k_0 + p * k_1`.
     pub k_lateral_pressure_slope: f64, // [N/m/Pa] lateral k_1
     pub k_longitudinal_pressure_slope: f64, // [N/m/Pa] longitudinal k_1
-    pub belt_thickness: f64, // [m] belt thickness
-    pub belt_width: f64,     // [m] belt cross-section width
-    pub belt_e: f64,         // [Pa] effective hoop modulus, legacy setup key belt_E
-    pub belt_bending_rigidity_factor: f64, // [-] reduction of the full-width beam EI
-    pub belt_density: f64,   // [kg/m^3] effective density of the belt material
-    pub belt_axial_stiffness_factor: f64, // [-] calibration multiplier applied to belt EA
-    pub belt_strain_factor: f64, // [-] calibration multiplier applied to Fx/EA
+    pub belt_thickness: f64,                // [m] belt thickness
+    pub belt_width: f64,                    // [m] belt cross-section width
+    pub belt_e: f64,                        // [Pa] effective hoop modulus, legacy setup key belt_E
+    pub belt_bending_rigidity_factor: f64,  // [-] reduction of the full-width beam EI
+    pub belt_density: f64,                  // [kg/m^3] effective density of the belt material
+    pub belt_axial_stiffness_factor: f64,   // [-] calibration multiplier applied to belt EA
+    pub belt_strain_factor: f64,            // [-] calibration multiplier applied to Fx/EA
     pub use_longitudinal_belt_foundation: bool,
-    pub ply_steer_angle: f64, // [rad] unloaded belt slope from ply steer
-    pub conicity_camber_angle: f64, // [rad] equivalent conicity camber
-    pub camber_radius_reduction: f64, // [-] eps_gamma_x, longitudinal spin-slip reduction
-    pub camber_curvature_reduction: f64, // [-] eps_gamma_y, lateral spin-slip reduction
-    pub camber_lateral_roll_factor: f64, // [-] lateral rolling offset per sin(camber) and half-width
+    pub ply_steer_angle: f64,             // [rad] unloaded belt slope from ply steer
+    pub conicity_camber_angle: f64,       // [rad] equivalent conicity camber
+    pub camber_radius_reduction: f64,     // [-] eps_gamma_x, longitudinal spin-slip reduction
+    pub camber_curvature_reduction: f64,  // [-] eps_gamma_y, lateral spin-slip reduction
+    pub camber_lateral_roll_factor: f64,  // [-] lateral rolling offset per sin(camber) and half-width
     pub lateral_force_arm_reduction: f64, // [-] reduction of lateral-deflection moment arm
     pub longitudinal_force_yaw_arm_reduction: f64, // [-] reduction of longitudinal-force yaw arm
-    pub lateral_offset: f64,             // [m] fixed longitudinal-force moment arm
+    pub lateral_offset: f64,              // [m] fixed longitudinal-force moment arm
     /// Select prescribed or full-adhesion-stiffness-derived translational rates.
     pub relaxation_model: RelaxationModel,
     /// Lower bound on the rolling relaxation length [m] near contact loss.
@@ -150,10 +150,7 @@ impl<V: Scalar> BeltProfile<V> {
     /// Lateral belt position at a patch coordinate.
     pub fn position(&self, x: V) -> V {
         // [m] Patch coordinate positive towards the leading edge
-        self.center
-            + self.slope * x
-            + V::from_f64(0.5) * self.curvature * x * x
-            + self.bending_offset(x)
+        self.center + self.slope * x + V::from_f64(0.5) * self.curvature * x * x + self.bending_offset(x)
     }
 
     /// Effective lateral force arm at a patch coordinate.
@@ -239,14 +236,15 @@ impl Tiber {
     fn belt_tension<M: ModelType>(
         &self,
         pressure: M::Value, // [Pa] current inflation pressure
-        radius: M::Value, // [m] unloaded rolling radius
-        omega: M::Value, // [rad/s] angular speed
+        radius: M::Value,   // [m] unloaded rolling radius
+        omega: M::Value,    // [rad/s] angular speed
     ) -> M::Value {
         let pressure = pressure.max(M::c(0.0)); // [Pa] gauge inflation pressure
         let radius = radius.max(M::c(0.0)); // [m] unloaded belt radius
         let belt_speed = omega * radius; // [m/s] circumferential belt speed
         let mass_per_length = M::c(self.belt_density * self.belt_width * self.belt_thickness); // [kg/m] belt linear density
-        let pneumatic = match self.natural_tension_per_pa { // [N] pressure-induced hoop tension
+        let pneumatic = match self.natural_tension_per_pa {
+            // [N] pressure-induced hoop tension
             Some(tension_per_pa) => pressure * M::c(tension_per_pa),
             None => pressure * radius * M::c(self.belt_width),
         };
@@ -264,8 +262,7 @@ impl Tiber {
     /// This is the shear foundation of the periodic longitudinal strain
     /// equation, not the effective ground-level shell stiffness.
     fn longitudinal_foundation<M: ModelType>(&self, pressure: M::Value) -> M::Value {
-        M::c(self.k_longitudinal)
-            + pressure.max(M::c(0.0)) * M::c(self.k_longitudinal_pressure_slope)
+        M::c(self.k_longitudinal) + pressure.max(M::c(0.0)) * M::c(self.k_longitudinal_pressure_slope)
     }
 
     /// Publish the lumped force-to-state stiffnesses [N/m]. The Fourier
@@ -308,10 +305,7 @@ impl Tiber {
     }
 
     /// Resolve the current carcass loads before choosing the footprint.
-    pub(super) fn update_carcass<M: ModelType>(
-        &self,
-        d: &mut TyreData<M>,
-    ) -> RingCompliance<M::Value> {
+    pub(super) fn update_carcass<M: ModelType>(&self, d: &mut TyreData<M>) -> RingCompliance<M::Value> {
         let ring = self.update_stiffness::<M>(d);
         d.f_x = d.k_longitudinal * d.dx; // [N] Carcass force in the longitudinal direction
         d.f_y = d.k_lateral_effective * d.dy; // [N] Carcass force including lateral tension stiffening
@@ -377,7 +371,7 @@ impl Tiber {
         &self,
         d: &mut TyreData<M>,
         belt: &BeltProfile<M::Value>,
-        half_length: M::Value, // [m] contact half-chord
+        half_length: M::Value,    // [m] contact half-chord
         elastic_moment: M::Value, // [N m] carcass yaw spring moment
     ) {
         d.m_z = elastic_moment

@@ -27,11 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             s.radius,s.belt_width,s.gas_volume,s.crown,1000.*s.max_fit_error,s.residual,s.lateral_foundation,s.longitudinal_stiffness,s.belt_ea,s.belt_ei,s.hoop_tension);
         for (label, points) in [("mould", &s.mould), ("inflated", &s.inflated)] {
             for (i, [r, y]) in points.iter().copied().enumerate() {
-                let part = if i <= s.shoulder_index {
-                    "belt"
-                } else {
-                    "sidewall"
-                };
+                let part = if i <= s.shoulder_index { "belt" } else { "sidewall" };
                 println!("{psi},{label},{part},{y},{r}");
             }
         }

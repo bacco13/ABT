@@ -4,8 +4,8 @@
 //! Evaluations outside the supported range fall back to the analytic kernel rather than
 //! extrapolating.
 
-use super::{kernel::basis, modal::Block, PressureShape, MODES};
 use super::RibMatrix;
+use super::{kernel::basis, modal::Block, PressureShape, MODES};
 use prodeodiff::Scalar;
 
 const STEP: f64 = 0.02; // [rad] chord-angle interpolation spacing
@@ -32,7 +32,9 @@ struct Stencil<V> {
 impl KernelTable {
     /// Sample the analytic pressure kernels and derivatives to initialise the interpolation table.
     pub(super) fn new(kernels: &[[Block; MODES + 1]], strips: usize, count: usize) -> Self {
-        let sampled: Vec<_> = (0..NODES).map(|i| basis(i as f64 * STEP, count)).collect();
+        let sampled: Vec<_> = (0..NODES)
+            .map(|i| basis(i as f64 * STEP, count))
+            .collect();
         let mut pairs = Vec::with_capacity(strips * (strips + 1) / 2 * NODES * NODES);
         for i in 0..strips {
             for j in 0..=i {
@@ -42,7 +44,12 @@ impl KernelTable {
                         let mut jet = [[0.0; 3]; 4];
                         for (n, matrix) in blocks.iter().enumerate() {
                             add(&mut jet[0], matrix, shape[n], other[n]);
-                            add(&mut jet[1], matrix, slope[n].map(|x| x * STEP), other[n]);
+                            add(
+                                &mut jet[1],
+                                matrix,
+                                slope[n].map(|x| x * STEP),
+                                other[n],
+                            );
                             add(
                                 &mut jet[2],
                                 matrix,
@@ -141,12 +148,8 @@ impl KernelTable {
                         for (slot, [f, fa, fb, fab]) in jets.into_iter().enumerate() {
                             let i = 2 * (slot / 2);
                             let j = 2 * (slot % 2);
-                            let combinations = [
-                                (i, j, f),
-                                (i + 1, j, fa),
-                                (i, j + 1, fb),
-                                (i + 1, j + 1, fab),
-                            ];
+                            let combinations =
+                                [(i, j, f), (i + 1, j, fa), (i, j + 1, fb), (i + 1, j + 1, fab)];
                             for (i, j, coeff) in combinations {
                                 let weight = a.basis[i] * b.basis[j];
                                 for k in 0..3 {
@@ -223,11 +226,14 @@ mod tests {
             Ad::seed(&mut angle, 0);
             let shape = PressureShape {
                 gap: Ad::c(0.0),
-                strips: InlineBuffer::filled(1, StripWeight {
-                    index: 0,
-                    angle,
-                    weight: Ad::c(1.0),
-                }),
+                strips: InlineBuffer::filled(
+                    1,
+                    StripWeight {
+                        index: 0,
+                        angle,
+                        weight: Ad::c(1.0),
+                    },
+                ),
             };
             table
                 .compliance(&[shape], Ad::c(0.02), Ad::c(0.02_f64.cos()), true)

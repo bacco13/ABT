@@ -22,8 +22,8 @@ type Ad = Tangent<f64, 64>;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NaturalConstruction {
-    pub mould_radius: f64, // Unloaded meridian centreline radius before inflation [m]
-    pub mould_belt_width: f64, // Full projected belt width before inflation [m]
+    pub mould_radius: f64,       // Unloaded meridian centreline radius before inflation [m]
+    pub mould_belt_width: f64,   // Full projected belt width before inflation [m]
     pub mould_crown_radius: f64, // [m] stress-free crown curvature radius
     /// Optional tighter shoulder arc: [start from the centreline, arc radius] in metres.
     pub mould_shoulder: Option<[f64; 2]>,
@@ -47,15 +47,15 @@ pub struct NaturalSection {
     pub tyre_spin_inertia: f64, // [kg m²] rotational inertia about the wheel axle
     pub crown: [f64; 3],        // [m] even hexic drop coefficients
     pub max_fit_error: f64,     // [m] crown fit error
-    pub residual: f64, // [N] equilibrium gradient at free nodal coordinates
+    pub residual: f64,          // [N] equilibrium gradient at free nodal coordinates
     pub radial_foundation: f64, // [N/m³] radial casing support per tread width
     /// Material part of the relaxed radial tangent, per unit tread area.
     pub radial_casing_material: f64, // [N/m³] material component of radial casing support per area
     pub lateral_foundation: f64, // [N/m²] per circumference length, whole section
     pub longitudinal_stiffness: f64, // [N/m] condensed longitudinal carcass stiffness
-    pub belt_ea: f64,            // [N] belt circumferential extensional rigidity
-    pub belt_ei: f64,            // [N m²] belt flexural rigidity
-    pub hoop_tension: f64,       // [N] circumferential tensile resultant
+    pub belt_ea: f64,           // [N] belt circumferential extensional rigidity
+    pub belt_ei: f64,           // [N m²] belt flexural rigidity
+    pub hoop_tension: f64,      // [N] circumferential tensile resultant
     pub mould: Vec<[f64; 2]>,
     pub inflated: Vec<[f64; 2]>,
     pub shoulder_index: usize, // [-] node index at crown/sidewall boundary
@@ -66,15 +66,21 @@ pub(super) fn read_ply(setup: &CornerSetup<'_>, group: &str) -> PlyPair {
     let get = |name: &str, default: f64| setup.get(&format!("construction.{name}"), default);
     let read = |key: &str| get(&format!("{group}.{key}"), f64::NAN);
     let fraction = read("fibre_volume_fraction"); // [-] cord volume fraction
-    let along_cord = if fraction.is_nan() { // [Pa] effective modulus along the ply cords
+    let along_cord = if fraction.is_nan() {
+        // [Pa] effective modulus along the ply cords
         read("e1")
     } else {
         mix_constituents(fraction, read("fibre_e"), read("matrix_e"))
     };
-    let density = if fraction.is_nan() { // [kg/m³] effective mass density
+    let density = if fraction.is_nan() {
+        // [kg/m³] effective mass density
         read("density")
     } else {
-        mix_constituents(fraction, read("fibre_density"), read("matrix_density"))
+        mix_constituents(
+            fraction,
+            read("fibre_density"),
+            read("matrix_density"),
+        )
     };
     PlyPair {
         angle_deg: read("angle_deg"),
@@ -123,7 +129,7 @@ impl NaturalConstruction {
     pub(super) fn solve_at_spin(
         &self,
         pressure: f64, // [Pa] inflation pressure
-        omega: f64, // [rad/s] angular speed
+        omega: f64,    // [rad/s] angular speed
     ) -> Result<NaturalSection, &'static str> {
         if !omega.is_finite() || !omega.powi(2).is_finite() {
             return Err("natural section needs finite angular speed");
@@ -136,10 +142,14 @@ impl NaturalConstruction {
         let mut dofs: Vec<_> = model.reference[..model.reference.len() - 1]
             .iter()
             .enumerate()
-            .flat_map(|(i, p)| [p[0], p[1]].into_iter().take(if i == 0 { 1 } else { 2 }))
+            .flat_map(|(i, p)| {
+                [p[0], p[1]]
+                    .into_iter()
+                    .take(if i == 0 { 1 } else { 2 })
+            })
             .collect();
         let mut residual = 0.0; // [N] equilibrium gradient at free nodal coordinates
-        // Follow the stable inflated branch from the mould section.
+                                // Follow the stable inflated branch from the mould section.
         let spin_squared = model.spin_squared; // [rad²/s²] squared spin used in rotating equilibrium
         for step in 1..=8 {
             let fraction = step as f64 / 8.0; // [-] fraction of final pressure in the continuation solve
@@ -262,16 +272,10 @@ impl Section {
             return Err("invalid mould or bead dimensions");
         }
         let crown_at = |y: f64| {
-            c.mould_radius
-                - y * y / (c.mould_crown_radius + (c.mould_crown_radius.powi(2) - y * y).sqrt())
+            c.mould_radius - y * y / (c.mould_crown_radius + (c.mould_crown_radius.powi(2) - y * y).sqrt())
         };
         let shoulder = if let Some([start, r]) = c.mould_shoulder {
-            if !(0.0 < start
-                && start < half
-                && r > 0.0
-                && r.is_finite()
-                && r <= c.mould_crown_radius)
-            {
+            if !(0.0 < start && start < half && r > 0.0 && r.is_finite() && r <= c.mould_crown_radius) {
                 return Err("invalid mould shoulder arc");
             }
             // Tangent-continuous circular arcs share the normal at the join.
@@ -327,10 +331,15 @@ impl Section {
         }
         reference[2 * n] = bead;
         let pairs = reference.windows(2);
-        let (reference_lengths, reference_radii) =
-            pairs.clone().map(|xy| segment(xy[0], xy[1])).unzip();
-        let reference_angles = pairs.map(|xy| inclination(xy[0], xy[1])).collect();
-        let section = Self { // discretised meridian
+        let (reference_lengths, reference_radii) = pairs
+            .clone()
+            .map(|xy| segment(xy[0], xy[1]))
+            .unzip();
+        let reference_angles = pairs
+            .map(|xy| inclination(xy[0], xy[1]))
+            .collect();
+        let section = Self {
+            // discretised meridian
             reference,
             reference_lengths,
             reference_radii,
@@ -439,11 +448,7 @@ impl Section {
         for (i, pair) in points.windows(2).enumerate() {
             let sidewall = i >= self.shoulder;
             let ply = self.ply_area_density[usize::from(sidewall)];
-            let tread = if sidewall {
-                0.0
-            } else {
-                self.tread_area_density
-            };
+            let tread = if sidewall { 0.0 } else { self.tread_area_density };
             for xi in points_gauss {
                 let r = c(1.0 - xi) * pair[0][0] + c(xi) * pair[1][0];
                 let r_ref = (1.0 - xi) * self.reference[i][0] + xi * self.reference[i + 1][0];
@@ -471,14 +476,18 @@ impl Section {
             Ad::seed(v, i);
         }
         let e = self.energy(&make(&active), p, belt_stretch);
-        (0..x.len()).map(|i| Ad::derivative(e, i)).collect()
+        (0..x.len())
+            .map(|i| Ad::derivative(e, i))
+            .collect()
     }
 
     /// Check the candidate section geometry before accepting an equilibrium step.
     fn admissible(&self, p: &[Point<f64>]) -> bool {
         if p.iter()
             .any(|q| !q[0].is_finite() || !q[1].is_finite() || q[0] <= 0.0 || q[1] < 0.0)
-            || p[..=self.shoulder].windows(2).any(|q| q[1][1] <= q[0][1])
+            || p[..=self.shoulder]
+                .windows(2)
+                .any(|q| q[1][1] <= q[0][1])
             || self.volume(p) <= 0.0
         {
             return false;
@@ -495,8 +504,7 @@ impl Section {
         for i in 0..p.len() - 1 {
             for j in i + 2..p.len() - 1 {
                 if orientation(p[i], p[i + 1], p[j]) * orientation(p[i], p[i + 1], p[j + 1]) < 0.0
-                    && orientation(p[j], p[j + 1], p[i]) * orientation(p[j], p[j + 1], p[i + 1])
-                        < 0.0
+                    && orientation(p[j], p[j + 1], p[i]) * orientation(p[j], p[j + 1], p[i + 1]) < 0.0
                 {
                     return false;
                 }
@@ -539,11 +547,18 @@ impl Section {
             })
         };
         let h = hessian(&at, gradient);
-        let matrix: Vec<_> = h[1..].iter().map(|row| row[1..].to_vec()).collect();
+        let matrix: Vec<_> = h[1..]
+            .iter()
+            .map(|row| row[1..].to_vec())
+            .collect();
         let cross = &h[0][1..];
-        let response =
-            positive_solve(&matrix, cross, 0.0).ok_or("casing condensation lost stability")?;
-        let total = h[0][0] - cross.iter().zip(&response).map(|(a, b)| a * b).sum::<f64>();
+        let response = positive_solve(&matrix, cross, 0.0).ok_or("casing condensation lost stability")?;
+        let total = h[0][0]
+            - cross
+                .iter()
+                .zip(&response)
+                .map(|(a, b)| a * b)
+                .sum::<f64>();
         let sidewall_material = if radial {
             self.radial_sidewall_material(inflated, &response)
         } else {
@@ -589,8 +604,7 @@ impl Section {
                     + mat.meridian * meridian * meridian);
 
             let next_rate = (dy * du - dr * dv) / (ds * ds);
-            stiffness +=
-                self.reference[i][0] * self.hinge_stiffness(i) * (next_rate - angle_rate).powi(2);
+            stiffness += self.reference[i][0] * self.hinge_stiffness(i) * (next_rate - angle_rate).powi(2);
             angle_rate = next_rate;
         }
         // Two symmetric sidewalls integrated around the circumference.
@@ -618,7 +632,10 @@ fn mix_constituents(fraction: f64, fibre: f64, matrix: f64) -> f64 {
 /// Return the geometric/material data of a meridian segment.
 fn segment<V: Scalar>(a: Point<V>, b: Point<V>) -> (V, V) {
     let (dr, dy) = (b[0] - a[0], b[1] - a[1]); // dr [m] radial coordinate increment; dy [m] axial coordinate increment
-    ((dr * dr + dy * dy).sqrt(), (a[0] + b[0]) * V::from_f64(0.5))
+    (
+        (dr * dr + dy * dy).sqrt(),
+        (a[0] + b[0]) * V::from_f64(0.5),
+    )
 }
 /// Return the meridional segment inclination [rad].
 fn inclination<V: Scalar>(a: Point<V>, b: Point<V>) -> V {
@@ -680,7 +697,11 @@ fn fit_hexic(belt: &[Point<f64>]) -> Result<([f64; 3], f64), &'static str> {
             .collect();
         let rhs: Vec<_> = ids
             .iter()
-            .map(|&i| rows.iter().map(|(r, y)| r[i] * (y - floor * r[0])).sum())
+            .map(|&i| {
+                rows.iter()
+                    .map(|(r, y)| r[i] * (y - floor * r[0]))
+                    .sum()
+            })
             .collect();
         if let Some(sol) = positive_solve(&matrix, &rhs, 0.0) {
             if sol.iter().any(|x| *x < 0.0) {
@@ -692,7 +713,14 @@ fn fit_hexic(belt: &[Point<f64>]) -> Result<([f64; 3], f64), &'static str> {
             }
             let err = rows
                 .iter()
-                .map(|(r, y)| (r.iter().zip(coeff).map(|(x, c)| x * c).sum::<f64>() - y).powi(2))
+                .map(|(r, y)| {
+                    (r.iter()
+                        .zip(coeff)
+                        .map(|(x, c)| x * c)
+                        .sum::<f64>()
+                        - y)
+                        .powi(2)
+                })
                 .sum();
             if err < best.1 {
                 best = (coeff, err);
@@ -701,7 +729,14 @@ fn fit_hexic(belt: &[Point<f64>]) -> Result<([f64; 3], f64), &'static str> {
     }
     let err = rows
         .iter()
-        .map(|(r, y)| (r.iter().zip(best.0).map(|(x, c)| x * c).sum::<f64>() - y).abs())
+        .map(|(r, y)| {
+            (r.iter()
+                .zip(best.0)
+                .map(|(x, c)| x * c)
+                .sum::<f64>()
+                - y)
+                .abs()
+        })
         .fold(0.0_f64, f64::max);
     if err > 0.002 {
         return Err("inflated crown cannot be approximated by a monotone hexic to 2 mm");
