@@ -61,7 +61,7 @@ let differentiated = Vehicle::<Tangent<f64, 8>>::with_setup(setup);
 | Change | Start here |
 | --- | --- |
 | Vehicle evaluation or setup selection | [Vehicle composition](../src/vehicle.rs) |
-| Tyre variants or setup selectors | [Tyre composition](../src/tyre/mod.rs), [variant implementations](../src/tyre/variants.rs) and [selector catalog](../src/tyre/catalog.rs) |
+| Tyre variants or setup selectors | [Tyre composition](../src/pneumos.rs), [variant implementations](../src/pneumos/variants.rs) and [selector catalog](../src/pneumos/catalog.rs) |
 | Road geometry and enveloping | [World](../src/world.rs), [road profile and tandem cam](../src/world/road.rs) |
 | New bus fields or diagnostics | [Vehicle and tyre bus](../src/bus.rs) and [integration tests](../tests) |
 | Dashboard data or visualisation | [Rust sweep](../examples/tyre_tools.rs), [Python runner](../tools/pneumovis.py) and [browser assets](../tools/pneumovis) |

@@ -17,10 +17,12 @@ pub struct Principia {
 }
 
 impl Principia {
+    /// Create the empirical tyre for the given wheel corner.
     pub fn new(corner: Corner) -> Self {
         Self { corner }
     }
 
+    /// Return this tyre’s wheel corner.
     pub fn corner(&self) -> Corner {
         self.corner
     }
@@ -34,8 +36,8 @@ impl Principia {
         let name = self.corner.name();
         let at = |key: &str, default: f64| setup.get(&format!("tyres.{name}.{key}"), default);
 
-        let grip = crate::tyre::tyre_modifier(setup, "grip");
-        let vertical = crate::tyre::tyre_modifier(setup, "k_vert");
+        let grip = crate::pneumos::tyre_modifier(setup, "grip");
+        let vertical = crate::pneumos::tyre_modifier(setup, "k_vert");
         let (bx, cx, ex, mu0_x) = (
             at("b_x", 10.0),
             at("c_x", 1.9),
@@ -93,7 +95,7 @@ impl Principia {
         let rolling = d.omega * d.r; // [m/s] circumferential speed
         d.sigma_x = rolling - d.u; // [m/s] positive for driving slip
         d.sigma_y = d.v; // [m/s] lateral velocity in the tyre frame
-        let slip_squared = d.sigma_x * d.sigma_x + d.sigma_y * d.sigma_y; // [(m/s)²]
+        let slip_squared = d.sigma_x * d.sigma_x + d.sigma_y * d.sigma_y; // [(m/s)²] squared slip velocity magnitude
         if slip_squared > zero {
             d.sigma_norm = slip_squared.sqrt();
             d.r_sigma_x = d.sigma_x.abs() / d.sigma_norm; // [-] Longitudinal direction cosine magnitude
@@ -125,7 +127,7 @@ impl Principia {
 
         let slip_ratio = d.r_slip / d.r_slip_peak; // [-] Longitudinal slip as a multiple of its peak
         let slip_angle = d.alpha / d.alpha_peak; // [-] Lateral slip as a multiple of its peak
-        let combined_slip_squared = slip_ratio * slip_ratio + slip_angle * slip_angle; // [-]
+        let combined_slip_squared = slip_ratio * slip_ratio + slip_angle * slip_angle; // [-] squared combined normalized slip
         if combined_slip_squared > M::c(0.0) {
             d.normalized_total_slip = combined_slip_squared.sqrt();
             d.normalized_alpha = d.normalized_total_slip * d.alpha_peak.abs();
@@ -137,8 +139,8 @@ impl Principia {
             };
 
             // The share of the combined force each direction takes.
-            let share_x = d.r_slip / d.r_slip_peak.abs() / d.normalized_total_slip; // [-]
-            let share_y = d.alpha / d.alpha_peak.abs() / d.normalized_total_slip; // [-]
+            let share_x = d.r_slip / d.r_slip_peak.abs() / d.normalized_total_slip; // [-] normalized longitudinal slip direction
+            let share_y = d.alpha / d.alpha_peak.abs() / d.normalized_total_slip; // [-] normalized lateral slip direction
             d.f_x = d.mux * d.f_z * magic(d.b_x, d.c_x, d.e_x, d.normalized_r_slip) * share_x;
             d.f_y = -(d.muy * d.f_z * magic(d.b_y, d.c_y, d.e_y, d.normalized_alpha)) * share_y;
         } else {
@@ -226,10 +228,12 @@ impl Principia {
 }
 
 impl BaseModel for Principia {
+    /// Return the legacy model name exposed to the vehicle framework.
     fn name(&self) -> &str {
         "tyre"
     }
 
+    /// Declare the corner state and derivative paths used by the vehicle framework.
     fn description(&self) -> ModelDescription {
         let name = self.corner.name();
         ModelDescription {
@@ -249,6 +253,7 @@ impl BaseModel for Principia {
 }
 
 impl<M: ModelType> SubModel<M, VehicleBus<M>> for Principia {
+    /// Initialise the framework submodel from default setup values.
     fn parametrize(&mut self, bus: &mut Bus<VehicleBus<M>>) {
         self.parametrise(bus, &ConfigurationParser::new());
     }

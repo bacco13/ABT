@@ -18,7 +18,7 @@ The conversion removes this split without changing the passage model.
 
 | Quantity | Before | Now | Code |
 | --- | --- | --- | --- |
-| Normal contact load profile | `normal_line_pressure` [N/m] | `normal_pressure` [Pa], based on `mean_contact_pressure = Fz_rib/A_rib` | `ContactPatch`, `ContactRib` in `src/tyre/orma.rs` |
+| Normal contact load profile | `normal_line_pressure` [N/m] | `normal_pressure` [Pa], based on `mean_contact_pressure = Fz_rib/A_rib` | `ContactPatch`, `ContactRib` in `src/pneumos/orma.rs` |
 | Local shear response | `G/t` [Pa/m], with a second `line_stiffness = w*G/t` [N/m²] for adhesion and the positive-stiffness gate | `tread_stiffness_per_area(G)` [N/m³] for shear stress and the gate | `Compound` and `BrushModel::evaluate_ribs` |
 | Coulomb limit | `mu * normal_line_load / w` [Pa] | `mu * normal_pressure` [Pa] | `BrushModel::evaluate_ribs` |
 | Tangential stiffness diagnostic | Sum of `G*A` [Pa·m²], divided by thickness at publication | Sum of `k_s*A` [N/m], with `G_avg = K*t/A_total` [Pa] | `Passage`, `BrushModel::forces`, `Compound::tangential_stiffness`, existing `TyreData` fields |
@@ -87,7 +87,7 @@ or remove width, thickness or other integration weights.
 | `thermal/mapping.rs`, `ContactThermalWeights` | Column weights are dimensionless. They interpolate temperatures in K and distribute already-integrated powers [W] and contact areas [m²] conservatively. |
 | `thermal/network.rs`, `ThermalNetwork::assemble`, `rates` | Cell capacity is density times volume times specific heat [J/K]. Conductance is conductivity times face area over thickness [W/K]. Through-thickness resistances are combined per area before converting to a conductance. A heat-transfer edge appears with opposite signs in its two nodes, and net power divided by cell capacity gives K/s. |
 | `thermal/mod.rs`, `ThermalModel::parametrise`, `dynamics`, `q_belt_hyst` | Gas mass uses absolute pressure and kelvin, while the bus carries gauge pressure. The pressure/temperature derivative is in Pa/K. Heat transfer coefficients use W/(m²·K) and multiply exchange area before driving a nodal rate. Belt hysteresis uses integrated structural and flattening energies [J] times rotation rate and loss tangent. |
-| `mod.rs`, `bus.rs`, `tyre_simple.rs` | The bus aggregates force, moment, state and patch diagnostics. `tangential_stiffness` is a patch force/deflection diagnostic [N/m]. The legacy Pacejka evaluator uses resultant forces proportional to load and a dimensionless friction coefficient. It has no local tread stress field to convert. |
+| `pneumos.rs`, `bus.rs`, `tyre_simple.rs` | The bus aggregates force, moment, state and patch diagnostics. `tangential_stiffness` is a patch force/deflection diagnostic [N/m]. The legacy Pacejka evaluator uses resultant forces proportional to load and a dimensionless friction coefficient. It has no local tread stress field to convert. |
 | `equilibrium.rs`, `TyreEquilibriumSolver` | The solver balances longitudinal and lateral deflections in m and torsion in rad. Its Broyden norm acts on numerical SI coordinates, which makes its conditioning dependent on the relative metre/radian scales. Solver equations and tolerances were preserved. |
 
 ## Verification

@@ -12,6 +12,7 @@ use fabrica::ConfigurationParser;
 use fabrica::{BaseModel, Bus, ModelDescription, ModelType, SubModel};
 use prodeodiff::Scalar;
 
+/// Return the speed magnitude [m/s] bounded by the empirical slip-normalization floor.
 pub(crate) fn slip_speed_floor<M: ModelType>(speed: M::Value) -> M::Value {
     speed.abs().max(M::c(LOW_SPEED))
 }
@@ -23,6 +24,7 @@ pub struct Lentus {
 }
 
 impl Lentus {
+    /// Create the low-speed empirical tyre for the given wheel corner.
     pub fn new(corner: Corner) -> Self {
         Self {
             corner,
@@ -30,6 +32,7 @@ impl Lentus {
         }
     }
 
+    /// Return this tyre’s wheel corner.
     pub fn corner(&self) -> Corner {
         self.corner
     }
@@ -43,8 +46,8 @@ impl Lentus {
         let name = self.corner.name();
         let at = |key: &str, default: f64| setup.get(&format!("tyres.{name}.{key}"), default);
 
-        let grip = crate::tyre::tyre_modifier(setup, "grip");
-        let vertical = crate::tyre::tyre_modifier(setup, "k_vert");
+        let grip = crate::pneumos::tyre_modifier(setup, "grip");
+        let vertical = crate::pneumos::tyre_modifier(setup, "k_vert");
         let (bx, cx, ex, mu0_x) = (
             at("b_x", 10.0),
             at("c_x", 1.9),
@@ -237,10 +240,12 @@ impl Lentus {
 }
 
 impl BaseModel for Lentus {
+    /// Return the legacy model name exposed to the vehicle framework.
     fn name(&self) -> &str {
         "tyre"
     }
 
+    /// Declare the corner state and derivative paths used by the vehicle framework.
     fn description(&self) -> ModelDescription {
         let name = self.corner.name();
         ModelDescription {
@@ -260,6 +265,7 @@ impl BaseModel for Lentus {
 }
 
 impl<M: ModelType> SubModel<M, VehicleBus<M>> for Lentus {
+    /// Initialise the framework submodel from default setup values.
     fn parametrize(&mut self, bus: &mut Bus<VehicleBus<M>>) {
         self.parametrise(bus, &ConfigurationParser::new());
     }

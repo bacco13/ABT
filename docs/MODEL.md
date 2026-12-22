@@ -7,7 +7,7 @@ inflation gauge pressure. The vehicle publishes their derivatives on the bus
 for integration by the caller.
 
 The tyre consists of wheel, loaded-radius, contact-patch, compound, structural
-and brush submodels in [`src/tyre`](../src/tyre). Orma computes the footprint and local contact pressure [Pa] for each lateral
+and brush submodels in [`src/pneumos`](../src/pneumos). Orma computes the footprint and local contact pressure [Pa] for each lateral
 row. The selected tyre and setup determine the cross-section, normal law
 and longitudinal pressure profile. Materia supplies the local stress per unit
 deflection [N/m³] and the friction law. The [Pneumos catalog](tyre_modularity.md)

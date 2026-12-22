@@ -3,7 +3,7 @@
 //! Keep the existing tyre paths and minimal hub/environment inputs.
 //! No chassis, engine, suspension or driveline dynamics are implemented here.
 
-use crate::tyre::thermal::{CELSIUS_ZERO_K, TREAD_NODES};
+use crate::pneumos::thermal::{CELSIUS_ZERO_K, TREAD_NODES};
 use fabrica::{DeriveBusData, ModelType};
 
 /// Which corner. The order is the Python enum's: FL, FR, RL, RR.
@@ -33,10 +33,12 @@ impl Corner {
         }
     }
 
+    /// Return whether the wheel belongs to the front axle.
     pub fn is_front(self) -> bool {
         matches!(self, Corner::FrontLeft | Corner::FrontRight)
     }
 
+    /// Return whether the wheel is on the left side.
     pub fn is_left(self) -> bool {
         matches!(self, Corner::FrontLeft | Corner::RearLeft)
     }
@@ -53,6 +55,7 @@ pub struct WorldData<M: ModelType> {
 }
 
 impl<M: ModelType> Default for WorldData<M> {
+    /// Initialize the default world parameters and environmental temperatures.
     fn default() -> Self {
         Self {
             g: M::Value::default(),
@@ -72,9 +75,9 @@ pub struct TyreThermalData<M: ModelType> {
     pub rim_temperature: M::Value,  // [K] rim state
     pub rim_temperature_dot: M::Value, // [K/s] rim rate
     /// Area-mean local surface rise at the entries of rolling contact panels [K].
-    pub contact_mean_temperature_rise: M::Value,
+    pub contact_mean_temperature_rise: M::Value, // [K] Area-mean local surface rise at the entries of rolling contact panels
     /// Maximum local surface rise over all rib passages [K].
-    pub contact_peak_temperature_rise: M::Value,
+    pub contact_peak_temperature_rise: M::Value, // [K] Maximum local surface rise over all rib passages
 }
 
 /// Hub/body boundary inputs needed by the tyre laws (not a vehicle model).
@@ -121,12 +124,12 @@ pub struct TyreData<M: ModelType> {
     pub contact: M::Value,              // [-] contact indicator
 
     // Ground plane under this wheel in world coordinates.
-    pub ground_x: M::Value,
-    pub ground_y: M::Value,
-    pub ground_z: M::Value,
-    pub ground_n_x: M::Value,
-    pub ground_n_y: M::Value,
-    pub ground_n_z: M::Value,
+    pub ground_x: M::Value, // [m] ground-plane reference world X
+    pub ground_y: M::Value, // [m] ground-plane reference world Y
+    pub ground_z: M::Value, // [m] effective road height
+    pub ground_n_x: M::Value, // [-] world X component of the unit road normal
+    pub ground_n_y: M::Value, // [-] world Y component of the unit road normal
+    pub ground_n_z: M::Value, // [-] world Z component of the unit road normal
     /// [-] Optional internally evaluated road profile is active.
     pub ground_profile: M::Value,
     /// [m/m] Derivative of effective elevation, distinct from tandem slope.
@@ -201,14 +204,14 @@ pub struct TyreData<M: ModelType> {
     pub m_z: M::Value,                       // [N m] aligning moment
     pub m_x: M::Value,                       // [N m] overturning moment about the hub
     /// Resisting wheel-axis torque from the two camber-spin slip gradients [N m].
-    pub m_camber_spin: M::Value,
+    pub m_camber_spin: M::Value, // [N m] Resisting wheel-axis torque from the two camber-spin slip gradients
     pub m_rolling: M::Value,      // [N m] rolling resistance moment
     pub mux: M::Value,            // [-] effective longitudinal friction coefficient
     pub muy: M::Value,            // [-] effective lateral friction coefficient
     /// Pressure-weighted friction coefficient on sliding tread panels.
-    pub mu_sliding: M::Value,
+    pub mu_sliding: M::Value, // [-] load-weighted friction on sliding panels
     /// Fraction of the tread passage's normal load carried by sliding panels.
-    pub sliding_load_fraction: M::Value,
+    pub sliding_load_fraction: M::Value, // [-] normal-load fraction on sliding panels
     /// Full-adhesion-stiffness-weighted sticking-length fraction [-].
     /// Zero in a fully sliding or inactive passage; one in full adhesion.
     pub sticking_length_fraction: M::Value,
@@ -225,15 +228,15 @@ pub struct TyreData<M: ModelType> {
     /// Full contact-patch length along the tread centreline (m).
     pub contact_patch_length: M::Value, // [m] full patch length
     /// Centreline chord before the carcass-force-dependent shell roll [m].
-    pub contact_patch_length_unrolled: M::Value,
+    pub contact_patch_length_unrolled: M::Value, // [m] Centreline chord before the carcass-force-dependent shell roll
     /// Contact-patch width across the tyre (m).
     pub contact_patch_width: M::Value, // [m] patch width
     /// Road-normal gap slope caused by transmitted lateral shear [rad].
-    pub contact_patch_shear_roll: M::Value,
+    pub contact_patch_shear_roll: M::Value, // [rad] Road-normal gap slope caused by transmitted lateral shear
     /// Widthwise slope of shell displacement under normal and shear loading [rad].
-    pub contact_patch_shell_roll: M::Value,
+    pub contact_patch_shell_roll: M::Value, // [rad] Widthwise slope of shell displacement under normal and shear loading
     /// Lateral position of the normal force relative to the hub [m].
-    pub contact_patch_pressure_centre: M::Value,
+    pub contact_patch_pressure_centre: M::Value, // [m] Lateral position of the normal force relative to the hub
     /// Projected normal forces [N], cached for up to 16 active ribs.
     pub projected_rib_loads: [M::Value; CACHED_CONTACT_RIBS],
     /// Compound shear modulus `G` (Pa).
@@ -318,6 +321,7 @@ impl<M: ModelType> Corners<M> {
         }
     }
 
+    /// Borrow the tyre data for the requested corner mutably.
     pub fn at_mut(&mut self, corner: Corner) -> &mut TyreData<M> {
         match corner {
             Corner::FrontLeft => &mut self.fl,

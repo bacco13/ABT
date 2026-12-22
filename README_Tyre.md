@@ -2,7 +2,7 @@
 
 **Technical reference and code walkthrough**
 
-This document describes the implementation on `shellTangDef-grip-camber` at source revision `406dd972ace2995006ffdd18854ff18768e5eaf7`. It is a description of the model **as implemented**, not an assertion that every approximation is an exact tyre continuum solution. All quantities are SI unless explicitly indicated. Angles in the equations are radians; setup keys ending in `_deg` or `_c` are exceptions. Equations are written on separate lines so the GitHub Markdown render is easy to read. See also the [implementation conventions](docs/tyre_code_conventions.md) for Rustdoc, SI units, parameter ownership and regression checks.
+The physics in this document is based on `shellTangDef-grip-camber` at source revision `406dd972ace2995006ffdd18854ff18768e5eaf7`. The readability refactor changes source paths and documents the implementation without changing the equations or setup values. It is a description of the model **as implemented**, not an assertion that every approximation is an exact tyre continuum solution. All quantities are SI unless explicitly indicated. Angles in the equations are radians; setup keys ending in `_deg` or `_c` are exceptions. Equations are written on separate lines so the GitHub Markdown render is easy to read. See also the [implementation conventions](docs/tyre_code_conventions.md) for Rustdoc, SI units, parameter ownership and regression checks.
 
 ## Contents
 
@@ -26,25 +26,27 @@ This document describes the implementation on `shellTangDef-grip-camber` at sour
 
 Pneumos is a family of **stateful force-generating tyre models**, not a map that directly evaluates a fitted steady-state force curve. The physical brush variants share the same constitutive tread model and integrate a material passage through the contact patch. The carcass is represented by internal deflection states. Their instantaneous loads and geometry affect the brush, whose forces become the targets for the state derivatives. At equilibrium the two agree, subject to the unilateral and low-speed constraints.
 
+**Reading the Rust implementation.** Start at [`src/pneumos.rs`](src/pneumos.rs), the runtime `Pneumos<V>` container, rather than the variant catalog. The named files in `src/pneumos/` declare their own submodules (for example, `tiber.rs` declares the modules in `tiber/`); no `mod.rs` is needed in this tyre source tree. File-level Rustdoc (`//!`) describes the component, method-level Rustdoc (`///`) describes its purpose and equations, and inline comments explain local physical quantities and their units beside the calculation. The variant definitions select the component types at initialisation; all component evaluations continue to use the shared typed vehicle bus. The former `tyre` Rust module name remains a compatibility alias for `pneumos`.
+
 ### 1.1 Responsibilities and ownership
 
 | Component | Physical responsibility | Implementation |
 |---|---|---|
-| **Trochus** | Wheel speed/slip, hub moments, unsprung dynamics | [trochus.rs](src/tyre/trochus.rs) |
-| **Natural construction** | Inflated reference shape, laminate, prestress, mass, casing support | [natural/](src/tyre/natural/) |
-| **Altus** | Compression to normal force; elastic law and damper | [altus.rs](src/tyre/altus.rs) |
-| **Orma** | Footprint, pressure, shell roll, normal-load flattening field | [orma.rs](src/tyre/orma.rs), [orma/](src/tyre/orma/) |
-| **Tiber** | Carcass stiffness, state loads, force-induced spatial belt displacement/strain and state rates | [tiber.rs](src/tyre/tiber.rs), [tiber/](src/tyre/tiber/) |
-| **Materia** | Rubber storage/loss modulus and grip constitutive law | [materia.rs](src/tyre/materia.rs) |
-| **Stria** | Rolling tread passage, local adhesion/sliding, resultant forces, torque and heat | [stria.rs](src/tyre/stria.rs), [stria/](src/tyre/stria/) |
-| **Limen** | Standstill and low speed, force bound, target blend and energy consistency | [limen.rs](src/tyre/limen.rs) |
-| **Thermos** | Bulk, gas, rim and belt temperature states; flash contact response | [thermos/](src/tyre/thermos/) |
-| **Pneumos** | The composition, sequencing, and state registration | [mod.rs](src/tyre/mod.rs) |
-| **TyreEquilibriumSolver** | External steady-state solution of the internal tyre states | [equilibrium.rs](src/tyre/equilibrium.rs) |
+| **Trochus** | Wheel speed/slip, hub moments, unsprung dynamics | [trochus.rs](src/pneumos/trochus.rs) |
+| **Natural construction** | Inflated reference shape, laminate, prestress, mass, casing support | [natural/](src/pneumos/natural/) |
+| **Altus** | Compression to normal force; elastic law and damper | [altus.rs](src/pneumos/altus.rs) |
+| **Orma** | Footprint, pressure, shell roll, normal-load flattening field | [orma.rs](src/pneumos/orma.rs), [orma/](src/pneumos/orma/) |
+| **Tiber** | Carcass stiffness, state loads, force-induced spatial belt displacement/strain and state rates | [tiber.rs](src/pneumos/tiber.rs), [tiber/](src/pneumos/tiber/) |
+| **Materia** | Rubber storage/loss modulus and grip constitutive law | [materia.rs](src/pneumos/materia.rs) |
+| **Stria** | Rolling tread passage, local adhesion/sliding, resultant forces, torque and heat | [stria.rs](src/pneumos/stria.rs), [stria/](src/pneumos/stria/) |
+| **Limen** | Standstill and low speed, force bound, target blend and energy consistency | [limen.rs](src/pneumos/limen.rs) |
+| **Thermos** | Bulk, gas, rim and belt temperature states; flash contact response | [thermos/](src/pneumos/thermos/) |
+| **Pneumos** | The composition, sequencing, and state registration | [pneumos.rs](src/pneumos.rs) |
+| **TyreEquilibriumSolver** | External steady-state solution of the internal tyre states | [equilibrium.rs](src/pneumos/equilibrium.rs) |
 
 ### 1.2 Model family
 
-The Rust alias `Tyre<V>` resolves to `Pneumos<V>`. A `PneumosVariant` selects three associated types, `Contact`, `Structure` and `Radius`. The latter is the elastic normal-force strategy, not the kinematic road height itself. The other submodels are shared. The setup catalog maps selectors to variants; see [catalog.rs](src/tyre/catalog.rs), [variants.rs](src/tyre/variants.rs) and [vehicle/tyres.rs](src/vehicle/tyres.rs).
+The Rust alias `Tyre<V>` resolves to `Pneumos<V>`. A `PneumosVariant` selects three associated types, `Contact`, `Structure` and `Radius`. The latter is the elastic normal-force strategy, not the kinematic road height itself. The other submodels are shared. The setup catalog maps selectors to variants; see [catalog.rs](src/pneumos/catalog.rs), [variants.rs](src/pneumos/variants.rs) and [vehicle/tyres.rs](src/vehicle/tyres.rs).
 
 | Selector | Main structure | Contact geometry | Normal-law strategy |
 |---|---|---|---|
@@ -65,11 +67,11 @@ The tyre API takes the bus rather than a long list of independent inputs/outputs
 
 ### 1.4 Initialisation: once per parametrisation
 
-Start in [Pneumos::parametrise](src/tyre/mod.rs). In order:
+Start in [Pneumos::parametrise](src/pneumos.rs). In order:
 
 1. Trochus reads corner mass, inertia, unloaded radius and alignment parameters.
 2. Materia reads the tread and friction/material properties; tread thickness is needed by the construction.
-3. `V::initialise` in [variants.rs](src/tyre/variants.rs) chooses the structural and contact parametrisation. Forma constructs the natural section, updates the bus radius, optionally replaces wheel mass/inertia, and builds the bead-fixed contact meridian. Tiber and Orma condense their mechanical influence matrices here. The prescribed-crown variants skip the natural shape solve.
+3. `V::initialise` in [variants.rs](src/pneumos/variants.rs) chooses the structural and contact parametrisation. Forma constructs the natural section, updates the bus radius, optionally replaces wheel mass/inertia, and builds the bead-fixed contact meridian. Tiber and Orma condense their mechanical influence matrices here. The prescribed-crown variants skip the natural shape solve.
 4. Altus reads the common spring/damper and the radius strategy prepares any shell normal-law fit.
 5. Tiber publishes reference stiffnesses; Stria and Limen read mesh and low-speed options.
 6. Thermos assembles its thermal network, gas mass/volume and starting temperature fields, using the resulting belt properties and optional natural gas volume.
@@ -78,7 +80,7 @@ The expensive shape minimisation, harmonic stiffness assembly/factorisation, geo
 
 ### 1.5 One runtime evaluation
 
-The exact central force routine is `Pneumos::evaluate_forces` in [mod.rs](src/tyre/mod.rs). Start here when reading the code.
+The exact central force routine is `Pneumos::evaluate_forces` in [pneumos.rs](src/pneumos.rs). Start here when reading the code.
 
 ```mermaid
 flowchart TD
@@ -127,7 +129,7 @@ Positive longitudinal slip gives positive driving force; positive slip angle giv
 
 ### 2.2 Wheel kinematics
 
-[Trochus::kinematics](src/tyre/trochus.rs) computes signed velocities and regularised slip. The radius in the circumferential speed is the **unloaded** radius, not h and not R minus one third of compression.
+[Trochus::kinematics](src/pneumos/trochus.rs) computes signed velocities and regularised slip. The radius in the circumferential speed is the **unloaded** radius, not h and not R minus one third of compression.
 
 $$
 V_r=\omega R,\qquad U=\sqrt{u^2+u_{\min}^2}
@@ -150,7 +152,7 @@ The road supplies an effective contact height and slope before Altus evaluates l
 
 ### 2.4 Wheel moments and dynamics
 
-[Trochus::forces](src/tyre/trochus.rs) uses the rolling resistance lever arm d_rr [m], the pressure centre y_cp [m] and loaded radius h [m]:
+[Trochus::forces](src/pneumos/trochus.rs) uses the rolling resistance lever arm d_rr [m], the pressure centre y_cp [m] and loaded radius h [m]:
 
 $$
 M_{\mathrm{rr}}=F_z d_{\mathrm{rr}}\tanh(\omega/\omega_{\mathrm{scale}})
@@ -182,7 +184,7 @@ This is **not** a runtime contact solver. Its role is to construct the stressed,
 
 ### 3.1 Material: balanced plies
 
-[natural/laminate.rs](src/tyre/natural/laminate.rs), `PlyPair::laminate`.
+[natural/laminate.rs](src/pneumos/natural/laminate.rs), `PlyPair::laminate`.
 
 For each of the belt and casing, specify a pair of equal thickness t [m] at opposite angles theta to the hoop. The code accepts effective E1, E2, G12 [Pa], major Poisson ratio nu12, density [kg/m³]. Alternatively E1 and density are calculated by the volume fraction rule for the fibre and matrix. E2 and G12 are still independent inputs.
 
@@ -219,7 +221,7 @@ $$
 
 ### 3.2 Mould and inflated section
 
-[natural/mod.rs](src/tyre/natural/mod.rs), `Section::new` creates a symmetric half-meridian of nodes in (r,y) [m]. A circular crown of mould curvature radius Rc gives a centre-to-side drop, optionally joined to a tighter tangent-continuous shoulder arc. The sidewall reference arc is selected from free length and bead/shoulder endpoints. The bead is fixed to the rim; the centreline is symmetric.
+[natural.rs](src/pneumos/natural.rs), `Section::new` creates a symmetric half-meridian of nodes in (r,y) [m]. A circular crown of mould curvature radius Rc gives a centre-to-side drop, optionally joined to a tighter tangent-continuous shoulder arc. The sidewall reference arc is selected from free length and bead/shoulder endpoints. The bead is fixed to the rim; the centreline is symmetric.
 
 $$
 r_{\mathrm{mould}}(y)=r_0-R_c+\sqrt{R_c^2-y^2}
@@ -259,7 +261,7 @@ $$
 
 The bending hinge uses neighbouring D22 values in series, with the symmetric centre hinge treated separately. Cavity volume is the volume of revolution of the meridian closed against the rim (see `Section::volume` for the piecewise-linear quadrature). The centrifugal energy uses reference mass, the inflated geometry and two-point quadrature. Both pressure work and prestress affect the tangent, not just the deformation under load.
 
-`NaturalConstruction::solve` calls `solve_at_spin` with zero spin. It follows the stable inflated branch in eight pressure/spin continuation steps. [natural/solver.rs](src/tyre/natural/solver.rs) uses an AD energy gradient, numerical Hessian of that gradient, positive factorisation/damping and a line-search that rejects inadmissible geometry. The desired solution solves
+`NaturalConstruction::solve` calls `solve_at_spin` with zero spin. It follows the stable inflated branch in eight pressure/spin continuation steps. [natural/solver.rs](src/pneumos/natural/solver.rs) uses an AD energy gradient, numerical Hessian of that gradient, positive factorisation/damping and a line-search that rejects inadmissible geometry. The desired solution solves
 
 $$
 \nabla_{\mathbf q}\Pi=0,\qquad
@@ -302,7 +304,7 @@ The hoop tension T [N] is the width integral of the reference hoop resultant acr
 
 ### 3.5 Contact meridian and why it is needed
 
-[natural/contact.rs](src/tyre/natural/contact.rs), `contact_meridian_at_spin` reflects the half-section to a bead-to-bead mesh. It builds a fully bead-constrained radial/axial tangent from the prestressed potential and material segment data. The reference and inflated radii/positions, A entries, thickness and areal mass are passed to the Fourier shell assembly in [orma/projection/modal.rs](src/tyre/orma/projection/modal.rs). A crown polynomial by itself provides a geometric gap but not these stiffness or prestress data.
+[natural/contact.rs](src/pneumos/natural/contact.rs), `contact_meridian_at_spin` reflects the half-section to a bead-to-bead mesh. It builds a fully bead-constrained radial/axial tangent from the prestressed potential and material segment data. The reference and inflated radii/positions, A entries, thickness and areal mass are passed to the Fourier shell assembly in [orma/projection/modal.rs](src/pneumos/orma/projection/modal.rs). A crown polynomial by itself provides a geometric gap but not these stiffness or prestress data.
 
 The same construction tangent is reused by Tiber (shear/yaw and optional longitudinal compliance), Orma (normal strip influence, roll and flattening) and the optional Altus shell reference. These are **different load/readout projections** of a common local elastic model, not identical runtime stiffnesses.
 
@@ -333,7 +335,7 @@ The contact camber is the angle from the axle to the plane. Legacy externally su
 
 ### 4.2 Spring and damper
 
-[altus.rs](src/tyre/altus.rs), `AltusSpring::elastic_response`, `Altus::evaluate`, `Altus::damped_force`.
+[altus.rs](src/pneumos/altus.rs), `AltusSpring::elastic_response`, `Altus::evaluate`, `Altus::damped_force`.
 
 For the default law, with spring constant k_z [N/m], damping c_z [N s/m], and upward relative velocities:
 
@@ -373,7 +375,7 @@ The default typed Forma strategy is `AltusConfigured`, with corner key `loaded_r
 
 Typed `AltusShell` forces the finite-shell implementation; typed `AltusSpring` requires spring. Shell fits require a natural construction. For the cambered tyre the shell normal law is fitted upright and evaluates upright-equivalent height h/cos(gamma). It does not change the bus R used for slip.
 
-[altus/normal_contact.rs](src/tyre/altus/normal_contact.rs), `NormalContact::new` / `response`, builds a normal compliance matrix C [m/N] from 96 circumferential modes on reflected normal contact stations. For positive approach d, let g_free be the initial clearance of each station. Unilateral contact of a flat rigid road on the linear tangent solves
+[altus/normal_contact.rs](src/pneumos/altus/normal_contact.rs), `NormalContact::new` / `response`, builds a normal compliance matrix C [m/N] from 96 circumferential modes on reflected normal contact stations. For positive approach d, let g_free be the initial clearance of each station. Unilateral contact of a flat rigid road on the linear tangent solves
 
 $$
 \mathbf g=\mathbf g_{\mathrm{free}}+\mathbf C\mathbf f-d\mathbf 1,\qquad
@@ -387,11 +389,11 @@ F_z=\mathbf 1^T\mathbf f_A,\qquad
 \frac{dF_z}{dd}=\mathbf 1^T\mathbf C_{AA}^{-1}\mathbf 1 .
 $$
 
-[altus/finite/mod.rs](src/tyre/altus/finite/mod.rs) is the finite reference, with 24 Fourier modes, 65 angular quadrature points and 33 road stations. It solves load-controlled normal contact by minimising nonlinear elastic/pressure/rotational energy with unilateral road constraints, using a tangent-whitened modal variable representation. It is used to make reference force/compression samples; it is not the normal runtime brush footprint solver.
+[altus/finite.rs](src/pneumos/altus/finite.rs) is the finite reference, with 24 Fourier modes, 65 angular quadrature points and 33 road stations. It solves load-controlled normal contact by minimising nonlinear elastic/pressure/rotational energy with unilateral road constraints, using a tangent-whitened modal variable representation. It is used to make reference force/compression samples; it is not the normal runtime brush footprint solver.
 
 ### 4.4 Fitted force law and interpolating pressure/spin
 
-[altus/shell.rs](src/tyre/altus/shell.rs), `ShellLoadedRadius::build` / `evaluate` and `ShellLaw::force`. Six independent initialisation cases span three reference pressure levels and two spin speeds (0 and 260 rad/s). Pressure step is 25% for the finite model and 35% for the linear models. The finite samples span 500–9000 N; the linear fit samples 49 approaches through 40 mm.
+[altus/shell.rs](src/pneumos/altus/shell.rs), `ShellLoadedRadius::build` / `evaluate` and `ShellLaw::force`. Six independent initialisation cases span three reference pressure levels and two spin speeds (0 and 260 rad/s). Pressure step is 25% for the finite model and 35% for the linear models. The finite samples span 500–9000 N; the linear fit samples 49 approaches through 40 mm.
 
 Construct a six-coefficient Chebyshev representation in normalised compression x = d/d_max:
 
@@ -416,11 +418,11 @@ Combine with weights (1-s,s) in s = omega²/omega_max². The coordinates are smo
 
 ## 5. Orma — footprint and normal pressure
 
-The geometric patch is chosen **after** Fz is known. The normal stress distribution and dimensions need not be inferred from the Altus compression alone. The main concepts are `ContactPatch` (historical alias Orma), `OrmaShell`, `OrmaCrown` and `ContactPassage`; see [orma.rs](src/tyre/orma.rs), [orma/variants.rs](src/tyre/orma/variants.rs) and [orma/footprint.rs](src/tyre/orma/footprint.rs).
+The geometric patch is chosen **after** Fz is known. The normal stress distribution and dimensions need not be inferred from the Altus compression alone. The main concepts are `ContactPatch` (historical alias Orma), `OrmaShell`, `OrmaCrown` and `ContactPassage`; see [orma.rs](src/pneumos/orma.rs), [orma/variants.rs](src/pneumos/orma/variants.rs) and [orma/footprint.rs](src/pneumos/orma/footprint.rs).
 
 ### 5.1 Geometry: crown gap, support and chords
 
-Write B for tread width, b=B/2, alpha_c for the signed road-relative camber gamma, and h_c for crown drop from the unloaded centre (not loaded radius). With the hexic from section 3, camber and shear-induced shell roll slope rho_s, [SectionPatch::crown_terms](src/tyre/orma/tensioned_ring.rs) evaluates
+Write B for tread width, b=B/2, alpha_c for the signed road-relative camber gamma, and h_c for crown drop from the unloaded centre (not loaded radius). With the hexic from section 3, camber and shear-induced shell roll slope rho_s, [SectionPatch::crown_terms](src/pneumos/orma/tensioned_ring.rs) evaluates
 
 $$
 g(y)=\cos\gamma\,h_c(y)+y(\sin\gamma+\rho_s),\qquad
@@ -443,7 +445,7 @@ The geometric road-plane area integrates L(y)J_y across the active interval. The
 
 ### 5.2 Normal reaction laws (choose one)
 
-[orma/strategy.rs](src/tyre/orma/strategy.rs), `FootprintChoice::from_setup`, resolves geometry and pressure-projection choices at initialisation, with explicit rejection rules. [orma/tensioned_ring.rs](src/tyre/orma/tensioned_ring.rs) contains the physical line loads. These alternatives are not simultaneous springs.
+[orma/strategy.rs](src/pneumos/orma/strategy.rs), `FootprintChoice::from_setup`, resolves geometry and pressure-projection choices at initialisation, with explicit rejection rules. [orma/tensioned_ring.rs](src/pneumos/orma/tensioned_ring.rs) contains the physical line loads. These alternatives are not simultaneous springs.
 
 **Membrane.** Pressure softness p_eps = 1 Pa keeps the load area finite:
 
@@ -451,7 +453,7 @@ $$
 p_m=\sqrt{p^2+p_\epsilon^2},\qquad A_{\mathrm{membrane}}=F_z/p_m .
 $$
 
-For the basic geometric legacy tyre this area maps to width and length using `AreaMap` in [orma/profile.rs](src/tyre/orma/profile.rs), an initialised dimensionless geometry interpolation. The construction membrane instead integrates the cambered chord and, optionally, casing or CLT support. For the geometric membrane with additional radial material support k_c [Pa/m], load per material/road width [N/m] is
+For the basic geometric legacy tyre this area maps to width and length using `AreaMap` in [orma/profile.rs](src/pneumos/orma/profile.rs), an initialised dimensionless geometry interpolation. The construction membrane instead integrates the cambered chord and, optionally, casing or CLT support. For the geometric membrane with additional radial material support k_c [Pa/m], load per material/road width [N/m] is
 
 $$
 f_z(y)=L(y)\left(p_m+\frac{2}{3}k_c d_i\right),\qquad
@@ -499,7 +501,7 @@ $$
 \mathcal F(d)=F_z .
 $$
 
-The patch solver brackets the scalar root and calculates the support edges. `solve_footprint`, `geometric_depth`, `geometric_load` and `implicit_ribs` in [tensioned_ring.rs](src/tyre/orma/tensioned_ring.rs) share the accepted primal quadrature, form corrected load/geometry derivatives, then normalise the rib resultant. AD is not the derivative of an arbitrary number of root iterations. The contact depth and active edge sensitivities follow the residual equations where smooth. For nonpositive load the footprint is empty. Published length, width, area and depth describe this solution.
+The patch solver brackets the scalar root and calculates the support edges. `solve_footprint`, `geometric_depth`, `geometric_load` and `implicit_ribs` in [tensioned_ring.rs](src/pneumos/orma/tensioned_ring.rs) share the accepted primal quadrature, form corrected load/geometry derivatives, then normalise the rib resultant. AD is not the derivative of an arbitrary number of root iterations. The contact depth and active edge sensitivities follow the residual equations where smooth. For nonpositive load the footprint is empty. Published length, width, area and depth describe this solution.
 
 The final representation is
 
@@ -510,7 +512,7 @@ $$
 
 A legacy width taper, when supported, multiplies the line load by (L/L_peak)^(2*taper). Its value is normally zero. Arcus/Corona's `OrmaCrown` directly uses the cambered prescribed crown and membrane plus a scalar `crown_normal_foundation`, with projected road area; they do not enable the full shell correction.
 
-**Shoulder-refined mesh.** [lateral_mesh.rs](src/tyre/orma/lateral_mesh.rs), `LateralMesh::new` maps uniform fractions t_j=j/N to moving footprint boundaries:
+**Shoulder-refined mesh.** [lateral_mesh.rs](src/pneumos/orma/lateral_mesh.rs), `LateralMesh::new` maps uniform fractions t_j=j/N to moving footprint boundaries:
 
 $$
 f(t)=(1-s)t+s(1-\cos(\pi t))/2,\qquad 0\le s\le1 .
@@ -528,7 +530,7 @@ Its derivative smoothly passes from one to zero. The local reaction uses actual 
 
 ### 5.4 Normal pressure projection from the shell
 
-The baseline scalar footprint is fast but cannot independently predict the structural pressure distribution. [orma/projection/modal.rs](src/tyre/orma/projection/modal.rs) builds the **same bead-fixed 3-channel tangent** that Tiber uses (section 6.5). Under a unit radial, axial or hoop load averaged over a material strip:
+The baseline scalar footprint is fast but cannot independently predict the structural pressure distribution. [orma/projection/modal.rs](src/pneumos/orma/projection/modal.rs) builds the **same bead-fixed 3-channel tangent** that Tiber uses (section 6.5). Under a unit radial, axial or hoop load averaged over a material strip:
 
 $$
 \mathbf C_{ij,n}=w_n \mathbf B_i^T\mathbf K_n^{-1}\mathbf B_j,\qquad
@@ -560,9 +562,9 @@ $$
 \mathbf1^T\mathbf F_A=F_{\mathrm{res}} .
 $$
 
-The two independent right-hand sides of the positive factorisation eliminate the multiplier. `equilibrium`, `contact_equilibrium`, `implicit_loads` and `implicit_contact` are the hard-contact routines in [projection/mod.rs](src/tyre/orma/projection/mod.rs). Active-set changes can make derivatives discontinuous, even when AD is correct within each regime.
+The two independent right-hand sides of the positive factorisation eliminate the multiplier. `equilibrium`, `contact_equilibrium`, `implicit_loads` and `implicit_contact` are the hard-contact routines in [projection.rs](src/pneumos/orma/projection.rs). Active-set changes can make derivatives discontinuous, even when AD is correct within each regime.
 
-**Smooth residual-pressure option.** [projection/pressure_equilibrium.rs](src/tyre/orma/projection/pressure_equilibrium.rs), `smooth_residual_loads`. With mean diagonal compliance c_ref, normalized residual weights w_i, relative gap and pressure-smoothing strength s:
+**Smooth residual-pressure option.** [projection/pressure_equilibrium.rs](src/pneumos/orma/projection/pressure_equilibrium.rs), `smooth_residual_loads`. With mean diagonal compliance c_ref, normalized residual weights w_i, relative gap and pressure-smoothing strength s:
 
 $$
 \bar{\mathbf C}=\mathbf C/c_{\mathrm{ref}}+\epsilon I,\quad
@@ -588,20 +590,20 @@ Division is componentwise. The dimensionless ridge is 1e-10. A hard-problem-info
 
 | Module | Purpose |
 |---|---|
-| [projection/kernel.rs](src/tyre/orma/projection/kernel.rs) | Longitudinal harmonic transform and derivative |
-| [projection/contracted.rs](src/tyre/orma/projection/contracted.rs) | Reduce strip blocks to chord-to-chord normal compliance |
-| [projection/chord_basis.rs](src/tyre/orma/projection/chord_basis.rs) | Initialisation-time compressed chord basis, small online contractions |
-| [projection/table.rs](src/tyre/orma/projection/table.rs) | Optional tabulated shell contact kernel |
-| [projection/width_basis.rs](src/tyre/orma/projection/width_basis.rs) | Integrate continuous width hats/moments on a finite rib |
-| [projection/matrix.rs](src/tyre/orma/projection/matrix.rs) | Small dense active-set factorisation |
-| [orma/remap.rs](src/tyre/orma/remap.rs) | Transfer/reconstruct continuous pressure profiles conservatively |
-| [projection/reduced.rs](src/tyre/orma/projection/reduced.rs) | Experimental coupled shell reduced contact support |
+| [projection/kernel.rs](src/pneumos/orma/projection/kernel.rs) | Longitudinal harmonic transform and derivative |
+| [projection/contracted.rs](src/pneumos/orma/projection/contracted.rs) | Reduce strip blocks to chord-to-chord normal compliance |
+| [projection/chord_basis.rs](src/pneumos/orma/projection/chord_basis.rs) | Initialisation-time compressed chord basis, small online contractions |
+| [projection/table.rs](src/pneumos/orma/projection/table.rs) | Optional tabulated shell contact kernel |
+| [projection/width_basis.rs](src/pneumos/orma/projection/width_basis.rs) | Integrate continuous width hats/moments on a finite rib |
+| [projection/matrix.rs](src/pneumos/orma/projection/matrix.rs) | Small dense active-set factorisation |
+| [orma/remap.rs](src/pneumos/orma/remap.rs) | Transfer/reconstruct continuous pressure profiles conservatively |
+| [projection/reduced.rs](src/pneumos/orma/projection/reduced.rs) | Experimental coupled shell reduced contact support |
 
 The primary compressed pressure representation uses fixed basis coefficients, not a fresh runtime fitting procedure. Exact/direct kernel calculation is available for comparison and the code blends to it where the compressed representation is not appropriate. A table option is separate. Inspect `chord_compliance_direct` / `chord_compliance_first_order` and the selection in `distribute` when auditing AD. The optional `use_coupled_shell_contact` uses a reduced shell contact calculation rather than the ordinary fixed-footprint redistribution. It demands natural construction, 4–16 ribs and no competing ring/taper law. It is **not** the default path in setup_01.
 
 ### 5.6 Longitudinal pressure and membrane-only diagnostic
 
-[orma/pressure.rs](src/tyre/orma/pressure.rs), `LongitudinalPressure`. For a rib x/a_i = xi in [-1,1], n_p = longitudinal pressure exponent (clamped to at least 2):
+[orma/pressure.rs](src/pneumos/orma/pressure.rs), `LongitudinalPressure`. For a rib x/a_i = xi in [-1,1], n_p = longitudinal pressure exponent (clamped to at least 2):
 
 $$
 \phi(\xi)=(1+1/n_p)(1-|\xi|^{n_p}),\qquad
@@ -625,7 +627,7 @@ All ribs have the same *mean* pressure; the longitudinal profile remains. It pre
 
 ### 5.7 Shear-induced belt roll and pressure centre
 
-[orma/variants.rs](src/tyre/orma/variants.rs), `deform_roll`; [projection/roll.rs](src/tyre/orma/projection/roll.rs), `RollInfluence` / `pressure_weighted_roll`.
+[orma/variants.rs](src/pneumos/orma/variants.rs), `deform_roll`; [projection/roll.rs](src/pneumos/orma/projection/roll.rs), `RollInfluence` / `pressure_weighted_roll`.
 
 Linear shell displacement responses are projected onto the cross-tread road-normal slope by a first-moment readout, schematically
 
@@ -643,7 +645,7 @@ This is a pressure-shaped approximation to the shear load, not a predicted brush
 
 The nominal contact passage is reused and the unrolled length is frozen for the longitudinal stiffness. Normal-load flattening is computed from that **nominal passage before roll** and subsequently sampled on the final ribs (section 7); do not feed shear roll back into the normal-load tangent. In the ordinary roll-enabled preparation the nominal pressure is the membrane closure; shell pressure is projected once on the final geometry in the force stage. Without that deferred projection the passed nominal field uses the selected nominal pressure solution.
 
-The final pressure centre is load-weighted in material coordinates, then converted to the road frame ([pressure_centre](src/tyre/orma.rs)):
+The final pressure centre is load-weighted in material coordinates, then converted to the road frame ([pressure_centre](src/pneumos/orma.rs)):
 
 $$
 y_m=\frac{\sum_i y_i F_i}{F_z},\qquad
@@ -666,16 +668,16 @@ Tiber's state force is **not** obtained by integrating the tread shear stress; S
 
 | File / type | Responsibility |
 |---|---|
-| [tiber.rs](src/tyre/tiber.rs) — `Tiber` | Configuration, cached model, state stiffness, force and profile assembly |
-| [tiber/variants.rs](src/tyre/tiber/variants.rs) — `TiberModel` | Bus-facing interface; Forma/legacy, Arcus, Corona |
-| [tiber/fourier.rs](src/tyre/tiber/fourier.rs) — `RingCompliance` | Lateral-force and yaw compliance of beam or condensed shell |
-| [tiber/fourier.rs](src/tyre/tiber/fourier.rs) — `LaminateShear` | Reference compliance, optional live pressure/spin sensitivities, width modes |
-| [tiber/fourier.rs](src/tyre/tiber/fourier.rs) — `FourierBending` | Load-dependent displacement, rotation and warp |
-| [orma/projection/modal.rs](src/tyre/orma/projection/modal.rs) | Common prestressed shell tangent and load/readout bases |
-| [tiber/longitudinal.rs](src/tyre/tiber/longitudinal.rs) — `LongitudinalCompliance` | Effective horizontal ground-level Fx spring |
-| [tiber/longitudinal.rs](src/tyre/tiber/longitudinal.rs) — `LongitudinalBelt` | Spatial circumferential strain due to Fx |
-| [tiber/passage.rs](src/tyre/tiber/passage.rs) — `BeltPassage` | Fast evaluation of the harmonics on the chord for Stria |
-| [tiber/dynamics.rs](src/tyre/tiber/dynamics.rs) — `RelaxationModel` | Prescribed/stiffness-derived lengths and first-order state rates |
+| [tiber.rs](src/pneumos/tiber.rs) — `Tiber` | Configuration, cached model, state stiffness, force and profile assembly |
+| [tiber/variants.rs](src/pneumos/tiber/variants.rs) — `TiberModel` | Bus-facing interface; Forma/legacy, Arcus, Corona |
+| [tiber/fourier.rs](src/pneumos/tiber/fourier.rs) — `RingCompliance` | Lateral-force and yaw compliance of beam or condensed shell |
+| [tiber/fourier.rs](src/pneumos/tiber/fourier.rs) — `LaminateShear` | Reference compliance, optional live pressure/spin sensitivities, width modes |
+| [tiber/fourier.rs](src/pneumos/tiber/fourier.rs) — `FourierBending` | Load-dependent displacement, rotation and warp |
+| [orma/projection/modal.rs](src/pneumos/orma/projection/modal.rs) | Common prestressed shell tangent and load/readout bases |
+| [tiber/longitudinal.rs](src/pneumos/tiber/longitudinal.rs) — `LongitudinalCompliance` | Effective horizontal ground-level Fx spring |
+| [tiber/longitudinal.rs](src/pneumos/tiber/longitudinal.rs) — `LongitudinalBelt` | Spatial circumferential strain due to Fx |
+| [tiber/passage.rs](src/pneumos/tiber/passage.rs) — `BeltPassage` | Fast evaluation of the harmonics on the chord for Stria |
+| [tiber/dynamics.rs](src/pneumos/tiber/dynamics.rs) — `RelaxationModel` | Prescribed/stiffness-derived lengths and first-order state rates |
 
 Start at `TiberModel::prepare` then `profile` in variants.rs; follow these into tiber.rs, which invokes the Fourier and longitudinal modules. Next follow `BeltProfile` into `Stria::passage` and `evaluate_ribs`. The passage optimisation is only a fast numerical representation of the physical harmonics.
 
@@ -700,7 +702,7 @@ The internal states and derivatives live in `TyreData`, not in `Tiber`. Each eva
 
 The three stiffness modifiers are distinct. `tyres.modifiers.k_lat` scales effective translation stiffness inverse of H; `k_tors` scales inverse yaw compliance; `k_bend` inversely scales the spatial Fy response independently of state stiffness. The bus field k_lateral is legacy: on some paths it is nominal, on shell/Arcus/Corona effective. Always use k_lateral_effective for the state; this is not Cfy [N/rad].
 
-`Tiber::parametrise` clears previous reference caches, calls `passage::initialise`, reads corner/shared strategy keys and records prescribed lengths. `CornerSetup` in [mod.rs](src/tyre/mod.rs) owns key resolution. Setup-less default values can differ from omitted JSON defaults (notably relaxation lengths).
+`Tiber::parametrise` clears previous reference caches, calls `passage::initialise`, reads corner/shared strategy keys and records prescribed lengths. `CornerSetup` in [pneumos.rs](src/pneumos.rs) owns key resolution. Setup-less default values can differ from omitted JSON defaults (notably relaxation lengths).
 
 ### 6.3 Equivalent rigidity, pressure and tension
 
@@ -767,7 +769,7 @@ Y_b(x)=F_y\sum_{n=1}^{24}C_n(\cos k_nx-1)
      +M_\psi\sum_{n=1}^{64}C_n k_n\sin k_nx .
 $$
 
-Fy is even about x=0; yaw is odd. Under positive Fy the relative displacement at a nonzero x is negative; for a point moment Y_b'(0)=Mpsi L_psi. `RingCompliance::from_foundation` in [fourier.rs](src/tyre/tiber/fourier.rs) is the direct implementation:
+Fy is even about x=0; yaw is odd. Under positive Fy the relative displacement at a nonzero x is negative; for a point moment Y_b'(0)=Mpsi L_psi. `RingCompliance::from_foundation` in [fourier.rs](src/pneumos/tiber/fourier.rs) is the direct implementation:
 
 ```rust
 // Meaningful operations, guards and generic types abbreviated:
@@ -814,7 +816,7 @@ This is energy-based modal reduction, equivalent to Galerkin projection of the c
 
 #### 6.5.2 Modal stiffness assembly — detailed code translation
 
-Read `modal_stiffness` in [orma/projection/modal.rs](src/tyre/orma/projection/modal.rs). It first embeds the radial/axial prestressed meridional Hessian (`section.tangent`) in a larger 3-channel matrix. Then it adds *only* the incremental circumferential terms; the meridional terms must not be counted twice.
+Read `modal_stiffness` in [orma/projection/modal.rs](src/pneumos/orma/projection/modal.rs). It first embeds the radial/axial prestressed meridional Hessian (`section.tangent`) in a larger 3-channel matrix. Then it adds *only* the incremental circumferential terms; the meridional terms must not be counted twice.
 
 For each segment use q_e=(w0,v0,u0,w1,v1,u1); delta-w means w1-w0 and similarly delta-v, delta-u. The reference length and mean radius are l0,r0; current length/mean radius l,r; t_r=delta-r/l and t_y=delta-y/l are components of the current geometry tangent. W=r0 l0 [m²]. Prestress resultants:
 
@@ -924,7 +926,7 @@ H_n [m/N], J_n [rad/N], L_n [rad/(N m)]. H_n is translation per force, J_n recip
 
 #### 6.5.4 Cached coefficients and positivity
 
-`ShearCoefficients::from_shell` in [fourier.rs](src/tyre/tiber/fourier.rs) stores uniform H0,L0, and for nonzero modes H_n plus two conditioned quantities:
+`ShearCoefficients::from_shell` in [fourier.rs](src/pneumos/tiber/fourier.rs) stores uniform H0,L0, and for nonzero modes H_n plus two conditioned quantities:
 
 $$
 r_n=J_n/H_n,\qquad \ell_n=L_n-J_n^2/H_n.
@@ -941,7 +943,7 @@ The code asserts positive H_n and ell_n. The representation preserves elastic en
 
 ### 6.6 Online response of the laminate shell
 
-`RingCompliance::from_shell` in [fourier.rs](src/tyre/tiber/fourier.rs) uses the cached coefficients and live R. The centre readout H and unwindowed rotational readout L_psi are
+`RingCompliance::from_shell` in [fourier.rs](src/pneumos/tiber/fourier.rs) uses the cached coefficients and live R. The centre readout H and unwindowed rotational readout L_psi are
 
 $$
 H=H_0+\sum_{n=1}^{24}H_n,\qquad
@@ -1002,7 +1004,7 @@ s_p = 0.5 log(c_hi/c_lo), s_omega = log(c_spin/c0); d_p,d_omega are ordinary nor
 
 ### 6.7 Width warp: more than mean bending
 
-The shell supports nonuniform displacement across its width at the same x. The mean translation and linear rotation miss those shapes. `crown_load_basis` in [modal.rs](src/tyre/orma/projection/modal.rs) adds two higher-mode duals based on eta=y/b, b=inflated tread half-width:
+The shell supports nonuniform displacement across its width at the same x. The mean translation and linear rotation miss those shapes. `crown_load_basis` in [modal.rs](src/pneumos/orma/projection/modal.rs) adds two higher-mode duals based on eta=y/b, b=inflated tread half-width:
 
 $$
 P_2(\eta)=\tfrac12(3\eta^2-1),\qquad
@@ -1030,7 +1032,7 @@ $$
 
 For the Fourier shell, a horizontal unit traction on the nominal arc [-a,a], averaged uniformly over crown width, excites radial sine and azimuthal cosine modes. `belt_shear_compliance` constructs matching radial and azimuthal duals from the primary width-uniform lateral basis. Factorised modal solves condense [C_rr,C_ru,C_uu] [m/N], including Fourier normalization. At n=0 radial sine is zero while uniform azimuthal shear remains.
 
-For A=a/R [rad] and s_j=sinc(jA), the transforms in [LongitudinalCompliance::stiffness](src/tyre/tiber/longitudinal.rs) are
+For A=a/R [rad] and s_j=sinc(jA), the transforms in [LongitudinalCompliance::stiffness](src/pneumos/tiber/longitudinal.rs) are
 
 $$
 b_{r,n}=\tfrac12(s_{n-1}-s_{n+1}),\qquad
@@ -1052,7 +1054,7 @@ The stiffness is inverse ground-level compliance [N/m]. The code evaluates sinc 
 
 ### 6.9 Circumferential strain from longitudinal shear loading
 
-This is different from calculating Kx. The state supplies mean force/displacement; Stria needs how local belt speed changes along the chord. [tiber/longitudinal.rs](src/tyre/tiber/longitudinal.rs), `LongitudinalBelt` approximates the circumferential displacement of a belt bonded to a distributed casing.
+This is different from calculating Kx. The state supplies mean force/displacement; Stria needs how local belt speed changes along the chord. [tiber/longitudinal.rs](src/pneumos/tiber/longitudinal.rs), `LongitudinalBelt` approximates the circumferential displacement of a belt bonded to a distributed casing.
 
 Legacy uniform strand strain:
 
@@ -1102,7 +1104,7 @@ Thus -dU_rel/dx=epsilon_x. `LongitudinalBelt::new` receives the annular foundati
 
 ### 6.10 Complete runtime force and profile assembly
 
-Follow the exact sequence in [tiber.rs](src/tyre/tiber.rs) and [tiber/variants.rs](src/tyre/tiber/variants.rs):
+Follow the exact sequence in [tiber.rs](src/pneumos/tiber.rs) and [tiber/variants.rs](src/pneumos/tiber/variants.rs):
 
 1. `publish_spring_stiffnesses` publishes nominal Ky and selected Kx.
 2. `update_stiffness` prepares `RingCompliance`, inverts centre and provisional yaw readouts, writes effective Ky.
@@ -1156,9 +1158,9 @@ $$
 
 ### 6.11 Fast harmonic evaluation in Rust
 
-The original functions in [fourier.rs](src/tyre/tiber/fourier.rs) evaluate Fourier fields directly: `offset` uses a cosine-minus-one recurrence starting at -2 sin²(phi/2) for centre-relative motion, sine recurrence for yaw; `slope` analytically differentiates, `rotation_at` integrates gradient, `width_at` evaluates width shapes. `LongitudinalBelt::strain` similarly uses trig recurrences.
+The original functions in [fourier.rs](src/pneumos/tiber/fourier.rs) evaluate Fourier fields directly: `offset` uses a cosine-minus-one recurrence starting at -2 sin²(phi/2) for centre-relative motion, sine recurrence for yaw; `slope` analytically differentiates, `rotation_at` integrates gradient, `width_at` evaluates width shapes. `LongitudinalBelt::strain` similarly uses trig recurrences.
 
-A direct evaluation at each panel still has considerable cost for AD. [tiber/passage.rs](src/tyre/tiber/passage.rs) precomputes transforms of the **same harmonics** to Chebyshev basis functions on short contact arcs. Let u=phi/phi_max and t=2u²-1:
+A direct evaluation at each panel still has considerable cost for AD. [tiber/passage.rs](src/pneumos/tiber/passage.rs) precomputes transforms of the **same harmonics** to Chebyshev basis functions on short contact arcs. Let u=phi/phi_max and t=2u²-1:
 
 $$
 T_{2k}(u)=T_k(2u^2-1),\quad
@@ -1184,7 +1186,7 @@ $$
 
 ### 6.12 Relaxation: from brush stiffness to carcass states
 
-[tiber/dynamics.rs](src/tyre/tiber/dynamics.rs), `RelaxationModel`. Distinguish internal rate length, whole equilibrium stiffness, and measured response length after feedback.
+[tiber/dynamics.rs](src/pneumos/tiber/dynamics.rs), `RelaxationModel`. Distinguish internal rate length, whole equilibrium stiffness, and measured response length after feedback.
 
 For an uncoupled linear brush with full-adhesion slope C_b [N per dimensionless slip], elastic feedback g [N/m], carcass stiffness K [N/m], state q [m], slip s [-]:
 
@@ -1301,7 +1303,7 @@ At steady state, unlimited elastic state loads should match the blended targets 
 
 This is an additional **normal-load-induced tangential displacement field**. It is neither a new force law nor a change of the unloaded rolling radius. Tiber's ordinary passage response is driven primarily by the in-plane force and moment; flattening uses the coupled radial/axial/circumferential shell compliance under the contact pressure. Even with zero resultant longitudinal force, the normal loading of a curved laminate can produce appreciable circumferential and lateral deformation. At camber, both the pressure field and its projection onto the shell change.
 
-The implementation is in [`orma/projection/flattening.rs`](src/tyre/orma/projection/flattening.rs), using the natural-shell condensed Fourier solution. The two independently selectable components are `shell_flattening_x` and `shell_flattening_y`. Both default to disabled. They are consumed in Stria as **displacement changes**, before the friction model decides adhesion or sliding.
+The implementation is in [`orma/projection/flattening.rs`](src/pneumos/orma/projection/flattening.rs), using the natural-shell condensed Fourier solution. The two independently selectable components are `shell_flattening_x` and `shell_flattening_y`. Both default to disabled. They are consumed in Stria as **displacement changes**, before the friction model decides adhesion or sliding.
 
 ### 7.2 Initialisation: transfer the shell compliance to material bands
 
@@ -1393,7 +1395,7 @@ The latter is a lateral slope (dimensionless), **not** the meridional laminate n
 
 ### 7.5 Where flattening enters the brush
 
-In `evaluate_ribs` ([`stria/passage.rs`](src/tyre/stria/passage.rs)), start at the leading edge and retain the previous evaluated position. For every panel from upstream a to downstream b:
+In `evaluate_ribs` ([`stria/passage.rs`](src/pneumos/stria/passage.rs)), start at the leading edge and retain the previous evaluated position. For every panel from upstream a to downstream b:
 
 $$
 \begin{aligned}
@@ -1417,7 +1419,7 @@ Whether the lateral deformation reinforces or opposes the spin-slip camber thrus
 
 ## 8. Materia — compound mechanics and friction
 
-[`materia.rs`](src/tyre/materia.rs) owns the compound and its thermal calibration. `Materia::from_setup` resolves setup values once; `parametrise` publishes nominal modulus, thickness and grip. `evaluate` supplies a lumped tangential stiffness, while Stria later replaces it by the sum of the actual rib stiffnesses. No second force calculation is performed here.
+[`materia.rs`](src/pneumos/materia.rs) owns the compound and its thermal calibration. `Materia::from_setup` resolves setup values once; `parametrise` publishes nominal modulus, thickness and grip. `evaluate` supplies a lumped tangential stiffness, while Stria later replaces it by the sum of the actual rib stiffnesses. No second force calculation is performed here.
 
 ### 8.1 Elastic stiffness and the viscoelastic modulus
 
@@ -1474,7 +1476,7 @@ $$
 \end{aligned}
 $$
 
-a_p and a_road have units 1/Pa; a_v has units s/m. The setup grip modifier scales nominal mu and the absolute local pressure slope. The local pressure is in Pa, not psi. These corrections are evaluated in [`stria/grip.rs`](src/tyre/stria/grip.rs) using [`materia.rs`](src/tyre/materia.rs); the pressure slope must not be applied to inflation pressure by mistake.
+a_p and a_road have units 1/Pa; a_v has units s/m. The setup grip modifier scales nominal mu and the absolute local pressure slope. The local pressure is in Pa, not psi. These corrections are evaluated in [`stria/grip.rs`](src/pneumos/stria/grip.rs) using [`materia.rs`](src/pneumos/materia.rs); the pressure slope must not be applied to inflation pressure by mistake.
 
 ### 8.3 Sliding-distance reduction
 
@@ -1517,14 +1519,14 @@ The memory is one material traversal. It resets at the leading edge of every rib
 
 | Rust source | Responsibility |
 | --- | --- |
-| [`stria.rs`](src/tyre/stria.rs) | Setup, construct `TreadSimInput` from the bus, select passage implementation, publish force, moment, heat and stiffness results. |
-| [`stria/passage.rs`](src/tyre/stria/passage.rs) | One sequential traversal of each material rib, from entry to exit. |
-| [`stria/kinematics.rs`](src/tyre/stria/kinematics.rs) | Sample the frozen Tiber passage at edges/midpoints and calculate relative panel motion. |
-| [`stria/mesh.rs`](src/tyre/stria/mesh.rs) | Fixed-end adaptive grid; optional. |
-| [`stria/grip.rs`](src/tyre/stria/grip.rs) | Compose pressure, temperature, speed and sliding history into a local grip coefficient. |
-| [`stria/sliding.rs`](src/tyre/stria/sliding.rs) | Elastic trial, regularised radial return or historical TreadSim sliding/re-adhesion. |
-| [`stria/integration.rs`](src/tyre/stria/integration.rs) | Consistent force and moment quadrature. |
-| [`stria/energy.rs`](src/tyre/stria/energy.rs) | Sliding work, elastic/compression energy and heating. |
+| [`stria.rs`](src/pneumos/stria.rs) | Setup, construct `TreadSimInput` from the bus, select passage implementation, publish force, moment, heat and stiffness results. |
+| [`stria/passage.rs`](src/pneumos/stria/passage.rs) | One sequential traversal of each material rib, from entry to exit. |
+| [`stria/kinematics.rs`](src/pneumos/stria/kinematics.rs) | Sample the frozen Tiber passage at edges/midpoints and calculate relative panel motion. |
+| [`stria/mesh.rs`](src/pneumos/stria/mesh.rs) | Fixed-end adaptive grid; optional. |
+| [`stria/grip.rs`](src/pneumos/stria/grip.rs) | Compose pressure, temperature, speed and sliding history into a local grip coefficient. |
+| [`stria/sliding.rs`](src/pneumos/stria/sliding.rs) | Elastic trial, regularised radial return or historical TreadSim sliding/re-adhesion. |
+| [`stria/integration.rs`](src/pneumos/stria/integration.rs) | Consistent force and moment quadrature. |
+| [`stria/energy.rs`](src/pneumos/stria/energy.rs) | Sliding work, elastic/compression energy and heating. |
 
 `TreadSimInput` and the local panel structs are internal numerical work packets. The tyre submodel interface continues to use `TyreData<M>` on the bus.
 
@@ -1759,7 +1761,7 @@ The result and sliding power are mapped to the fixed thermal columns. The panel 
 
 ## 10. Limen — low-speed contact and energy guard
 
-[`limen.rs`](src/tyre/limen.rs) makes the ordinary travelling brush usable near rest, where its time-of-passage law is ill-defined. It preserves the existing carcass spring states rather than introducing another large contact state vector. It is a lumped approximation, **not** a static-contact field or a transient resolved bristle model.
+[`limen.rs`](src/pneumos/limen.rs) makes the ordinary travelling brush usable near rest, where its time-of-passage law is ill-defined. It preserves the existing carcass spring states rather than introducing another large contact state vector. It is a lumped approximation, **not** a static-contact field or a transient resolved bristle model.
 
 ### 10.1 Transition and common force bound
 
@@ -1856,7 +1858,7 @@ Thermos is a circumferentially averaged finite-volume heat balance plus a causal
 
 ### 11.1 Mesh, capacity and state vector
 
-[`thermos/mod.rs`](src/tyre/thermos/mod.rs) defines four fixed columns across the belt, four rubber layers and two belt layers. There are 24 solid temperature states, a cavity gas temperature and a rim temperature, plus the inflation gauge-pressure state: 27 in total per physical tyre. Temperatures are in kelvin internally. State names are registered by `Thermos::describe`; the position of a solid cell is `depth * WIDTH + column`, starting at the outer road surface. The column coordinate increases from tyre right to tyre left. Geometry is fixed at parametrisation using the unloaded crown radius and belt width.
+[`thermos.rs`](src/pneumos/thermos.rs) defines four fixed columns across the belt, four rubber layers and two belt layers. There are 24 solid temperature states, a cavity gas temperature and a rim temperature, plus the inflation gauge-pressure state: 27 in total per physical tyre. Temperatures are in kelvin internally. State names are registered by `Thermos::describe`; the position of a solid cell is `depth * WIDTH + column`, starting at the outer road surface. The column coordinate increases from tyre right to tyre left. Geometry is fixed at parametrisation using the unloaded crown radius and belt width.
 
 For belt width B and radius R, a column width, full column area and cell heat capacity are
 
@@ -1865,7 +1867,7 @@ b_c=B/4,\qquad A_c=2\pi Rb_c,\qquad
 C_i=\rho_i c_{p,i}A_c t_i.
 $$
 
-C_i [J/K] is the cell capacity, rho in kg/m³, c_p in J/(kg K), t_i in m. The rubber thickness is divided equally into four cells; equivalent belt thickness into two. See [`conduction.rs`](src/tyre/thermos/conduction.rs). Gas and rim lump capacities are calculated separately at initialization. No circumferential temperature states are created for each brush panel.
+C_i [J/K] is the cell capacity, rho in kg/m³, c_p in J/(kg K), t_i in m. The rubber thickness is divided equally into four cells; equivalent belt thickness into two. See [`conduction.rs`](src/pneumos/thermos/conduction.rs). Gas and rim lump capacities are calculated separately at initialization. No circumferential temperature states are created for each brush panel.
 
 ### 11.2 Conservative finite-volume conductances
 
@@ -1884,7 +1886,7 @@ $$
 
 A zero conductivity disconnects the radial face. Missing side faces are insulated. The last belt-layer cell of each column is connected to the common gas node by h_liner*A_c. The gas-rim connection is h_gas,rim*A_gas,rim [W/K]. Rim convection uses h_rim,air*A_rim,air.
 
-For each link, [`network.rs`](src/tyre/thermos/network.rs) adds the same heat transfer to one node and subtracts it from the other. This conserves energy across internal links:
+For each link, [`network.rs`](src/pneumos/thermos/network.rs) adds the same heat transfer to one node and subtracts it from the other. This conserves energy across internal links:
 
 $$
 H_{ij}(T_j-T_i)=-H_{ji}(T_i-T_j)
@@ -1901,7 +1903,7 @@ Power is W, temperature rates K/s; the caller integrates temperatures. The tyre 
 
 ### 11.3 Heat exchange with air and road
 
-The boundary law in [`boundaries.rs`](src/tyre/thermos/boundaries.rs) uses complementary surface areas. The contact area assigned to column c is clamped between zero and its full area A_c:
+The boundary law in [`boundaries.rs`](src/pneumos/thermos/boundaries.rs) uses complementary surface areas. The contact area assigned to column c is clamped between zero and its full area A_c:
 
 $$
 \begin{aligned}
@@ -1916,7 +1918,7 @@ The h coefficients are W/(m² K). Road temperature is the prescribed reservoir t
 
 ### 11.4 Heat source mapping
 
-The moving contact mesh and stationary thermal mesh have different dimensions and different purposes. In [`mapping.rs`](src/tyre/thermos/mapping.rs), compute a weight row for each rib based on its width and centre. At a thermal interface y_b the transition step is
+The moving contact mesh and stationary thermal mesh have different dimensions and different purposes. In [`mapping.rs`](src/pneumos/thermos/mapping.rs), compute a weight row for each rib based on its width and centre. At a thermal interface y_b the transition step is
 
 $$
 S(y)=t^2(3-2t),\qquad
@@ -1932,7 +1934,7 @@ Q_c=\sum_i w_{ic}Q_i^\mathrm{rib},\quad
 A_{\mathrm{cp},c}=\sum_i w_{ic}A_i.
 $$
 
-This prevents step changes when a rib crosses a thermal-column boundary and conserves total watts and area. `ContactHeat` in [`heat_sources.rs`](src/tyre/thermos/heat_sources.rs) holds the integrated friction power, rubber-hysteresis power and contact area for each column. The fixed heat partition fraction eta is applied to interface friction power at the surface. Rubber hysteresis power is distributed equally across the four rubber depths of the corresponding column. The heat calculation does not add contact loss again when using the local flash model.
+This prevents step changes when a rib crosses a thermal-column boundary and conserves total watts and area. `ContactHeat` in [`heat_sources.rs`](src/pneumos/thermos/heat_sources.rs) holds the integrated friction power, rubber-hysteresis power and contact area for each column. The fixed heat partition fraction eta is applied to interface friction power at the surface. Rubber hysteresis power is distributed equally across the four rubber depths of the corresponding column. The heat calculation does not add contact loss again when using the local flash model.
 
 The additional belt-hysteresis estimate uses the lumped stored energy and a bending contribution from flattening the circumference:
 
@@ -1950,7 +1952,7 @@ U in J, Q in W. The belt power is distributed equally across the eight belt ther
 
 ### 11.5 Flash contact temperature
 
-[`flash.rs`](src/tyre/thermos/flash.rs) computes the transient thermal rise of a material element during a single passage. For rubber thermal conductivity k, density rho and specific heat c_p, define diffusivity and effusivity:
+[`flash.rs`](src/pneumos/thermos/flash.rs) computes the transient thermal rise of a material element during a single passage. For rubber thermal conductivity k, density rho and specific heat c_p, define diffusivity and effusivity:
 
 $$
 a_T=k/(\rho c_p)\quad[\mathrm{m^2/s}],\qquad
@@ -2007,7 +2009,7 @@ The derivative is Pa/s. At each later evaluation, the current pressure affects s
 
 ### 12.1 Steady tyre evaluation versus transient vehicle
 
-Ordinary vehicle evaluation advances the three structural state derivatives from the current wheel and carcass states in one pass. It does **not** solve a static tyre equilibrium at each time step. If instead the aim is a pure-slip or stiffness sweep, use [`equilibrium.rs`](src/tyre/equilibrium.rs) around the explicit tyre evaluator.
+Ordinary vehicle evaluation advances the three structural state derivatives from the current wheel and carcass states in one pass. It does **not** solve a static tyre equilibrium at each time step. If instead the aim is a pure-slip or stiffness sweep, use [`equilibrium.rs`](src/pneumos/equilibrium.rs) around the explicit tyre evaluator.
 
 `TyreEquilibriumSolver::solve` first evaluates structural stiffness and checks positivity, then seeks the state
 
@@ -2090,11 +2092,11 @@ The wheel speed and all three structural states are integrated by the external i
 
 ### 13.1 Configuration workflow
 
-Start with [`setup_01.json`](setup_01.json). `CornerSetup` in [`src/tyre/mod.rs`](src/tyre/mod.rs) reads numeric per-corner keys at `tyres.fl`, `tyres.fr`, `tyres.rl`, `tyres.rr`. Dotted names refer to nested setup nodes. Ordinary `get` and `get_string` fall back to the Rust default if a corner key is absent. Only settings read with `get_shared`/`get_shared_string` use the top-level `tyres.<key>` as a second fallback, then their defaults. Do not assume that an arbitrary corner setting can be hoisted to the common node. The top-level `tyres.modifiers` applies global grip and rigidity modifiers. Setup flags read as numbers conventionally use one for on and zero for off. Selectors are strings. Most parameters are resolved once; changing the JSON string after parametrisation will not rebuild cached compliance.
+Start with [`setup_01.json`](setup_01.json). `CornerSetup` in [`src/pneumos.rs`](src/pneumos.rs) reads numeric per-corner keys at `tyres.fl`, `tyres.fr`, `tyres.rl`, `tyres.rr`. Dotted names refer to nested setup nodes. Ordinary `get` and `get_string` fall back to the Rust default if a corner key is absent. Only settings read with `get_shared`/`get_shared_string` use the top-level `tyres.<key>` as a second fallback, then their defaults. Do not assume that an arbitrary corner setting can be hoisted to the common node. The top-level `tyres.modifiers` applies global grip and rigidity modifiers. Setup flags read as numbers conventionally use one for on and zero for off. Selectors are strings. Most parameters are resolved once; changing the JSON string after parametrisation will not rebuild cached compliance.
 
 The natural construction data are nested under `construction`, including mould geometry, bead position, sidewall length, segment count, belt and casing. The compound parameters belong to Materia, the contact mesh and pressure controls to Orma/Stria, and material/thermal-response properties under `thermal`. Use consistent SI values; temperatures with suffix `_c` are entered in degrees Celsius, ply angles with `_deg` in degrees. Pressure is Pa in JSON. At 25 psi the gauge pressure is approximately 172,369 Pa.
 
-Read [`variants.rs`](src/tyre/variants.rs) for the actual type-level compositions. `Pneumos<Configured>` keeps the historical construction switch; `Pneumos<Forma>` selects the natural construction explicitly. `Arcus` and `Corona` are aliases of `PrescribedCrown` with the ring and lumped Tiber strategies, respectively. `catalog.rs` accepts their canonical selectors and old aliases. With a supplied-crown model there is no full natural meridional tangent and associated condensed normal-load shell, even though the brush and a pressure law are still present. A crown profile alone supplies geometry and geometric transport; it does not identify the missing elastic coupling operator. In particular the actual normal-load shell flattening of section 7 cannot simply be enabled by passing the flags to a lower-order model.
+Read [`variants.rs`](src/pneumos/variants.rs) for the actual type-level compositions. `Pneumos<Configured>` keeps the historical construction switch; `Pneumos<Forma>` selects the natural construction explicitly. `Arcus` and `Corona` are aliases of `PrescribedCrown` with the ring and lumped Tiber strategies, respectively. `catalog.rs` accepts their canonical selectors and old aliases. With a supplied-crown model there is no full natural meridional tangent and associated condensed normal-load shell, even though the brush and a pressure law are still present. A crown profile alone supplies geometry and geometric transport; it does not identify the missing elastic coupling operator. In particular the actual normal-load shell flattening of section 7 cannot simply be enabled by passing the flags to a lower-order model.
 
 ### 13.2 The checked-in vehicle setup
 
@@ -2284,16 +2286,16 @@ The following is the shortest path through the implementation without skipping i
 
 | Step | Open these files | Look for |
 | --- | --- | --- |
-| 1 | [`bus.rs`](src/bus.rs), [`tyre/mod.rs`](src/tyre/mod.rs), [`tyre/variants.rs`](src/tyre/variants.rs) | TyreData, Pneumos, state registration, parametrise, staged evaluation |
-| 2 | [`natural/mod.rs`](src/tyre/natural/mod.rs), [`natural/laminate.rs`](src/tyre/natural/laminate.rs), [`natural/solver.rs`](src/tyre/natural/solver.rs), [`natural/contact.rs`](src/tyre/natural/contact.rs) | Construction inputs, shell reference and condensation |
-| 3 | [`trochus.rs`](src/tyre/trochus.rs), [`altus.rs`](src/tyre/altus.rs), [`altus/normal_contact.rs`](src/tyre/altus/normal_contact.rs) | Slip, loaded radius, Fz, wheel moments |
-| 4 | [`orma.rs`](src/tyre/orma.rs), [`orma/footprint.rs`](src/tyre/orma/footprint.rs), [`orma/projection/mod.rs`](src/tyre/orma/projection/mod.rs) | Rib geometry, pressure, forces passed to shell |
-| 5 | [`tiber.rs`](src/tyre/tiber.rs), [`tiber/fourier.rs`](src/tyre/tiber/fourier.rs) | Unit shell responses, modal stiffness matrices, force/moment coupling |
-| 6 | [`tiber/longitudinal.rs`](src/tyre/tiber/longitudinal.rs), [`tiber/passage.rs`](src/tyre/tiber/passage.rs), [`tiber/dynamics.rs`](src/tyre/tiber/dynamics.rs) | Axial stiffness and strain (separate), fast evaluation over passage, force relaxation |
-| 7 | [`orma/projection/roll.rs`](src/tyre/orma/projection/roll.rs), [`orma/projection/flattening.rs`](src/tyre/orma/projection/flattening.rs) | Roll from shear-induced load, normal-load material displacement |
-| 8 | [`materia.rs`](src/tyre/materia.rs), [`stria.rs`](src/tyre/stria.rs), [`stria/passage.rs`](src/tyre/stria/passage.rs), [`stria/sliding.rs`](src/tyre/stria/sliding.rs) | Rubber modulus/grip, passage loop, local combined-slip law |
-| 9 | [`limen.rs`](src/tyre/limen.rs), [`thermos/mod.rs`](src/tyre/thermos/mod.rs) | Stopping, energy protection, bulk thermal states and pressure |
-| 10 | [`equilibrium.rs`](src/tyre/equilibrium.rs), [`examples/tyre_smoothness_study.rs`](examples/tyre_smoothness_study.rs), [`vehicle/tyres.rs`](src/vehicle/tyres.rs) | Equilibrium, exact active derivatives, full-vehicle orchestration |
+| 1 | [`bus.rs`](src/bus.rs), [`pneumos.rs`](src/pneumos.rs), [`pneumos/variants.rs`](src/pneumos/variants.rs) | TyreData, Pneumos, state registration, parametrise, staged evaluation |
+| 2 | [`natural.rs`](src/pneumos/natural.rs), [`natural/laminate.rs`](src/pneumos/natural/laminate.rs), [`natural/solver.rs`](src/pneumos/natural/solver.rs), [`natural/contact.rs`](src/pneumos/natural/contact.rs) | Construction inputs, shell reference and condensation |
+| 3 | [`trochus.rs`](src/pneumos/trochus.rs), [`altus.rs`](src/pneumos/altus.rs), [`altus/normal_contact.rs`](src/pneumos/altus/normal_contact.rs) | Slip, loaded radius, Fz, wheel moments |
+| 4 | [`orma.rs`](src/pneumos/orma.rs), [`orma/footprint.rs`](src/pneumos/orma/footprint.rs), [`orma/projection.rs`](src/pneumos/orma/projection.rs) | Rib geometry, pressure, forces passed to shell |
+| 5 | [`tiber.rs`](src/pneumos/tiber.rs), [`tiber/fourier.rs`](src/pneumos/tiber/fourier.rs) | Unit shell responses, modal stiffness matrices, force/moment coupling |
+| 6 | [`tiber/longitudinal.rs`](src/pneumos/tiber/longitudinal.rs), [`tiber/passage.rs`](src/pneumos/tiber/passage.rs), [`tiber/dynamics.rs`](src/pneumos/tiber/dynamics.rs) | Axial stiffness and strain (separate), fast evaluation over passage, force relaxation |
+| 7 | [`orma/projection/roll.rs`](src/pneumos/orma/projection/roll.rs), [`orma/projection/flattening.rs`](src/pneumos/orma/projection/flattening.rs) | Roll from shear-induced load, normal-load material displacement |
+| 8 | [`materia.rs`](src/pneumos/materia.rs), [`stria.rs`](src/pneumos/stria.rs), [`stria/passage.rs`](src/pneumos/stria/passage.rs), [`stria/sliding.rs`](src/pneumos/stria/sliding.rs) | Rubber modulus/grip, passage loop, local combined-slip law |
+| 9 | [`limen.rs`](src/pneumos/limen.rs), [`thermos.rs`](src/pneumos/thermos.rs) | Stopping, energy protection, bulk thermal states and pressure |
+| 10 | [`equilibrium.rs`](src/pneumos/equilibrium.rs), [`examples/tyre_smoothness_study.rs`](examples/tyre_smoothness_study.rs), [`vehicle/tyres.rs`](src/vehicle/tyres.rs) | Equilibrium, exact active derivatives, full-vehicle orchestration |
 
 Additional repository documents: [model catalogue and modularity](docs/tyre_modularity.md), [vehicle equations and state vector](docs/MODEL.md), [road enveloping](docs/tandem_cam.md), [TreadSim mapping](TREADSIM_MAPPING.md), and [documentation guide](docs/README.md).
 
@@ -2310,4 +2312,4 @@ Additional repository documents: [model catalogue and modularity](docs/tyre_modu
 
 ### 15.3 Versioning
 
-This README documents the source revision named at the top. Older studies, comparison results and more historical context are preserved in the [previous tyre README at that source revision](https://github.com/111-simulations/toy-vehicle/blob/406dd972ace2995006ffdd18854ff18768e5eaf7/README_Tyre.md). This version reorganises the technical derivation around the actual evaluation sequence, separates implemented equations from explanatory theory, and provides source references for future changes. When modifying a submodel, update its equation, units, configuration/default description, runtime input/output description and verification instructions together.
+This README documents the physics of the source revision named at the top, with links to the reorganised source files. Older studies, comparison results and more historical context are preserved in the [previous tyre README at that source revision](https://github.com/111-simulations/toy-vehicle/blob/406dd972ace2995006ffdd18854ff18768e5eaf7/README_Tyre.md). This version reorganises the technical derivation around the actual evaluation sequence, separates implemented equations from explanatory theory, and provides source references for future changes. When modifying a submodel, update its equation, units, configuration/default description, runtime input/output description and verification instructions together.

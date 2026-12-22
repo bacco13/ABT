@@ -11,10 +11,10 @@ unimplemented.
 In the tyre frame, let `u` [m/s] be wheel-centre longitudinal velocity,
 `R0` [m] the undeformed radius, `omega` [rad/s] the signed wheel angular
 speed and `Vr = R0*omega` [m/s] the circumferential speed. Positive `Fx`
-acts forward on the tyre. The complex [wheel kinematics](../src/tyre/trochus.rs)
+acts forward on the tyre. The complex [wheel kinematics](../src/pneumos/trochus.rs)
 computes the physical driving slip velocity `Vr-u`, and a diagnostic slip
 ratio `(Vr-u)/sqrt(u²+u_min²)`. The brush uses the former. In the
-[passage calculation](../src/tyre/stria.rs), the belt velocity is initially
+[passage calculation](../src/pneumos/stria.rs), the belt velocity is initially
 `u-Vr` and the passage time for each step is `dx/Vr`.
 
 For forward rolling `u>0, Vr>0`, the appendix defines
@@ -26,7 +26,7 @@ ratio cannot provide contact memory or fix the zero-speed passage.
 The passage assumes a fresh, undeformed element enters at the leading edge
 and moves to the trailing edge. Its current `Vr<=1e-9` guard skips every
 loaded rib. It consequently returns zero brush force target for a locked or
-reverse wheel. The [structural model](../src/tyre/tiber.rs) outputs
+reverse wheel. The [structural model](../src/pneumos/tiber.rs) outputs
 `Fx=Kx*dx` but relaxes `dx` toward `Fx_brush/Kx` at a finite standstill
 rate. Any existing force therefore also decays at rest. The result is not
 just a sign error: an instantaneous steady passage has no memory of which

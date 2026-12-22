@@ -45,18 +45,18 @@ Radians are used in setup even where the appendix specifies degrees.
 
 ## Equations and code
 
-1. [`ContactPatch::normal_pressure`](src/tyre/orma.rs) defines
+1. [`ContactPatch::normal_pressure`](src/pneumos/orma.rs) defines
    `p_z = (3/2)*(Fz_rib/A_rib)*(1-(x/a)²)` [Pa] using each strip's
    half-length, area and normal load. The brush integrates this curve over each
    panel for conservative panel loads. See [contact patch geometry](README_Tyre.md#contact-patch).
-2. [`StructuralModel::treadsim_belt`](src/tyre/tiber.rs) calculates
+2. [`StructuralModel::treadsim_belt`](src/pneumos/tiber.rs) calculates
    `cc0=(1-epsgamma)*sin(gamma)/re`, `ym0=-cc0*a²/2`,
    `cs=cs0+dtheta`, `ym=ym0+dy`. The original parabolic load bend is
    replaced by the periodic point-load ring shape, described in
    [`README_Tyre.md`](README_Tyre.md#belt-bending).
    The appendix uses `dy=Fy/clat` and `dtheta=Mzprime/cyaw` in its
    equilibrium iterations; here they are supplied as states.
-3. [`BrushModel::evaluate`](src/tyre/stria.rs) follows the appendix's element
+3. [`BrushModel::evaluate`](src/pneumos/stria.rs) follows the appendix's element
    from `x=+a` toward `x=-a` with `deltax=2a/n`,
    `deltat=deltax/Vr`,
    `Vbx=Vsx + Vr*belt_strain_factor*Fx/EA + y*omega*(1-epsdrgam)*sin(gamma)` and
@@ -70,10 +70,10 @@ Radians are used in setup even where the appendix specifies degrees.
    `(x*tau_y-(y_effective+y_row)*tau_x)*dA` with
    `dA=rib_width*deltax` [m²] across all ribs. It then forms `Mzprime`,
    and the fixed-offset-corrected `Mz` directly.
-5. [`Tyre::dynamics`](src/tyre/mod.rs) is a separate transient approximation:
+5. [`Tyre::dynamics`](src/pneumos.rs) is a separate transient approximation:
    each carcass state relaxes towards the corresponding brush force divided by
    its stiffness, with `u_safe=sqrt(u²+standstill_speed²)` [m/s]. The optional
-   [`TyreEquilibriumSolver`](src/tyre/equilibrium.rs) solves the three carcass
+   [`TyreEquilibriumSolver`](src/pneumos/equilibrium.rs) solves the three carcass
    balances externally. The appendix's iterative QSS loop is not run during
    tyre evaluation.
 

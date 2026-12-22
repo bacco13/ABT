@@ -152,7 +152,7 @@ The supplied-crown tyres use `PrescribedCrown<S, R>`. Arcus resolves its
 laminate and coefficient inputs through one `TiberRing` strategy.
 See the [current Arcus setup](nakajima_ring.md#setup-inputs).
 
-The relevant implementations are [the beam Green function](../src/tyre/tiber/fourier.rs),
-[the crown structure strategies](../src/tyre/tiber/variants.rs),
-[the row kinematics](../src/tyre/tiber/passage.rs) and
-[the brush velocity and force equations](../src/tyre/stria.rs).
+The relevant implementations are [the beam Green function](../src/pneumos/tiber/fourier.rs),
+[the crown structure strategies](../src/pneumos/tiber/variants.rs),
+[the row kinematics](../src/pneumos/tiber/passage.rs) and
+[the brush velocity and force equations](../src/pneumos/stria.rs).

@@ -7,12 +7,12 @@ pub const LOW_SPEED: f64 = 6.0;
 pub const TURNING: f64 = 1.0;
 
 pub mod bus;
-pub mod tyre;
+pub mod pneumos;
 pub mod lentus;
 pub mod principia;
 pub mod world;
 
-pub use self::{lentus as tyre_low_speed, principia as tyre_simple, tyre as pneumos};
+pub use self::{lentus as tyre_low_speed, principia as tyre_simple, pneumos as tyre};
 pub use bus::{Corner, VehicleBus};
 pub use fabrica::ConfigurationParser;
-pub use tyre::PneumosModel;
+pub use pneumos::PneumosModel;

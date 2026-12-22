@@ -5,6 +5,30 @@ physical model, calibration and numerical implementation distinct. A refactor
 must not be used to retune the tyre or to remove an existing model path without
 an explicit physics decision.
 
+## Source layout and documentation
+
+The canonical Rust module is `pneumos`, with the complete component container
+and staged evaluation in [`src/pneumos.rs`](../src/pneumos.rs). The component
+modules have descriptive file names, for example `pneumos/tiber.rs` and
+`pneumos/tiber/fourier.rs`. A module with child files uses the modern Rust
+`name.rs` plus `name/` layout, not a generic `mod.rs` file. Existing client
+code using `toy_vehicle::tyre` continues to work through the compatibility
+alias. Keep the bus as the submodel boundary.
+
+- Each source file starts with `//!` Rustdoc describing its physical or numerical
+  responsibility, input/output quantities and relationship to its parent.
+- Each named function (including private methods, trait declarations and
+  implementations, and test cases) has `///` documentation.
+- Annotate physical parameters, states and dimensional intermediates inline
+  at their declarations: `// [N/m] effective lateral carcass stiffness`.
+  Use `[-]` for dimensionless ratios. When a variable's unit depends on a
+  generic input or scope, document that dependence instead of inventing a unit.
+- Document governing equations, assumptions, numerical approximations and
+  relevant configuration keys at the implementation itself; explain why a
+  regularization is needed, not merely what the code syntax does.
+- Historical study documents and workflows may refer to the source paths of
+  earlier commits; keep those references when reproducing the old studies.
+
 ## Mathematical Rustdoc
 
 Document every nontrivial physical equation at its implementation site,
@@ -25,8 +49,8 @@ Use this structure:
 
 For example, the belt's circumferential modal compliance is documented at
 `RingCompliance::from_foundation` in
-[`tiber/fourier.rs`](../src/tyre/tiber/fourier.rs), and the local tread force
-projection at `advance` in [`stria/sliding.rs`](../src/tyre/stria/sliding.rs).
+[`tiber/fourier.rs`](../src/pneumos/tiber/fourier.rs), and the local tread force
+projection at `advance` in [`stria/sliding.rs`](../src/pneumos/stria/sliding.rs).
 Use readable mathematical text in Rustdoc without assuming a LaTeX renderer.
 
 ### Internal SI units and signs
@@ -74,7 +98,7 @@ There are four kinds of numbers:
 | Exact mathematical constants | Expression or standard-library constant; do not add a setup key |
 
 Shared legacy geometry and material defaults live in
-[`parameters.rs`](../src/tyre/parameters.rs). Distinct coefficients with the
+[`parameters.rs`](../src/pneumos/parameters.rs). Distinct coefficients with the
 same value must not be conflated. The fallback for a standalone default Tiber
 (0.5 m relaxation length) differs intentionally from a missing JSON relaxation
 length (0.30/0.25/0.20 m in lateral/longitudinal/yaw order). Similarly Materia

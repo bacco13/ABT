@@ -1,11 +1,13 @@
 # Export scope and provenance
 
-- Source: `111-simulations/toy-vehicle`, branch `shellTangDef-grip-camber`,
-  commit `1623cc114cfa1df06d744c825ac417eab9763a3a`. The export is a snapshot,
+- Source: `111-simulations/toy-vehicle`, branch `pneumos-readability`,
+  commit `8e7dbf15a1f7d32f41258cbf040ea9da78b198b2`. The export is a snapshot,
   not an automatic cross-repository synchronisation.
-- All 62 source blobs under `src/tyre/` and the two empirical tyre modules
+- The 62 source blobs at `src/pneumos.rs` and under `src/pneumos/` and the two empirical tyre modules
   (`src/principia.rs`, `src/lentus.rs`) match the source commit exactly.
-  The technical `README_Tyre.md` is also byte-identical.
+  The technical `README_Tyre.md` and updated tyre documentation are also byte-identical.
+  The historical `tyre` module is a compatibility alias for the new `pneumos`
+  container, with no `mod.rs` files in the exported Pneumos tree.
 - `TyreData` and its contact cache declarations in the standalone bus are
   identical to the source. The remaining bus contains minimal external
   chassis/environment boundary fields, not the full vehicle bus. The two

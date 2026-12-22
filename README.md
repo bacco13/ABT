@@ -1,12 +1,26 @@
 # Pneumos (ABT) — standalone tyre model
 
 This repository is the standalone extract of the current Pneumos implementation
-from the `shellTangDef-grip-camber` source branch, revision
-`1623cc114cfa1df06d744c825ac417eab9763a3a` (including the new detailed technical
-reference). All 62 files under `src/tyre/` and both empirical tyre implementations
-are copied without any changes to their equations or Rust source. The tyre data
-bus retains its original fields. See [export scope and provenance](EXPORT_NOTES.md)
-for the small integration adaptations required to run the tyre without the vehicle.
+from the `pneumos-readability` source branch, revision
+`8e7dbf15a1f7d32f41258cbf040ea9da78b198b2`. The runtime container and all 61 component
+files in `src/pneumos/`, plus both empirical tyre implementations, are copied
+byte-for-byte from the source. The refactor changes names and documentation,
+not tyre physics or parameters. The typed tyre bus is retained.
+See [export scope and provenance](EXPORT_NOTES.md) for the small integration
+adaptations required to run the tyre without the vehicle.
+
+## Source layout
+
+Start in [`src/pneumos.rs`](src/pneumos.rs), the `Pneumos<V>` runtime container.
+The components live in [`src/pneumos/`](src/pneumos/); each named module file
+describes its physical responsibility and declares its own submodules.
+[`variants.rs`](src/pneumos/variants.rs) selects component combinations at
+initialisation, rather than owning the tyre evaluation.
+
+The file and method Rustdoc describe the implementation, and inline comments
+explain physical quantities with their units. The canonical Rust path is
+`pneumos::pneumos`; existing callers may continue using the compatibility
+alias `pneumos::tyre`. Each submodel receives the same typed bus.
 
 ## Model and implementation
 
@@ -90,4 +104,4 @@ hub kinematics, road contact height/velocity, normal loading inputs,
 temperatures, spin, and the integrated state values through the bus. No full
 vehicle suspension, chassis, aerodynamics or driveline solver is included.
 See [src/lib.rs](src/lib.rs), [src/bus.rs](src/bus.rs) and
-[src/tyre/mod.rs](src/tyre/mod.rs).
+[src/pneumos.rs](src/pneumos.rs).
