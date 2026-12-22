@@ -26,7 +26,7 @@ The physics in this document is based on `shellTangDef-grip-camber` at source re
 
 Pneumos is a family of **stateful force-generating tyre models**, not a map that directly evaluates a fitted steady-state force curve. The physical brush variants share the same constitutive tread model and integrate a material passage through the contact patch. The carcass is represented by internal deflection states. Their instantaneous loads and geometry affect the brush, whose forces become the targets for the state derivatives. At equilibrium the two agree, subject to the unilateral and low-speed constraints.
 
-**Reading the Rust implementation.** Start at [`src/pneumos.rs`](src/pneumos.rs), the runtime `Pneumos<V>` container, rather than the variant catalog. The named files in `src/pneumos/` declare their own submodules (for example, `tiber.rs` declares the modules in `tiber/`); no `mod.rs` is needed in this tyre source tree. File-level Rustdoc (`//!`) describes the component, method-level Rustdoc (`///`) describes its purpose and equations, and inline comments explain local physical quantities and their units beside the calculation. The variant definitions select the component types at initialisation; all component evaluations continue to use the shared typed vehicle bus. The former `tyre` Rust module name remains a compatibility alias for `pneumos`.
+**Reading the Rust implementation.** Start at [`src/pneumos.rs`](src/pneumos.rs), the runtime `Pneumos<V>` container, rather than the variant catalog. The named files in `src/pneumos/` declare their own submodules (for example, `tiber.rs` declares the modules in `tiber/`); no `mod.rs` is needed in this tyre source tree. File-level Rustdoc (`//!`) describes the component, method-level Rustdoc (`///`) describes its purpose and equations, and inline comments explain local physical quantities and their units beside the calculation. The variant definitions select the component types at initialisation; all component evaluations continue to use the shared typed vehicle bus. The former `tyre` Rust module name remains a compatibility alias for `pneumos`. Configuration-key ownership is separated into [`corner_setup.rs`](src/pneumos/corner_setup.rs), Tiber's reference construction and parameter assembly into [`tiber/configuration.rs`](src/pneumos/tiber/configuration.rs), and Orma's local normal constitutive laws, load-root solver and regression tests into named files under [`orma/tensioned_ring/`](src/pneumos/orma/tensioned_ring/). The [coding standard](docs/tyre_code_conventions.md#automated-style-and-review-contract) defines formatting, linting and documentation checks.
 
 ### 1.1 Responsibilities and ownership
 
@@ -445,7 +445,7 @@ The geometric road-plane area integrates L(y)J_y across the active interval. The
 
 ### 5.2 Normal reaction laws (choose one)
 
-[orma/strategy.rs](src/pneumos/orma/strategy.rs), `FootprintChoice::from_setup`, resolves geometry and pressure-projection choices at initialisation, with explicit rejection rules. [orma/tensioned_ring.rs](src/pneumos/orma/tensioned_ring.rs) contains the physical line loads. These alternatives are not simultaneous springs.
+[orma/strategy.rs](src/pneumos/orma/strategy.rs), `FootprintChoice::from_setup`, resolves geometry and pressure-projection choices at initialisation, with explicit rejection rules. [orma/tensioned_ring/normal_law.rs](src/pneumos/orma/tensioned_ring/normal_law.rs) contains the physical line loads, separated from the footprint assembly and root solver. These alternatives are not simultaneous springs.
 
 **Membrane.** Pressure softness p_eps = 1 Pa keeps the load area finite:
 
@@ -501,7 +501,7 @@ $$
 \mathcal F(d)=F_z .
 $$
 
-The patch solver brackets the scalar root and calculates the support edges. `solve_footprint`, `geometric_depth`, `geometric_load` and `implicit_ribs` in [tensioned_ring.rs](src/pneumos/orma/tensioned_ring.rs) share the accepted primal quadrature, form corrected load/geometry derivatives, then normalise the rib resultant. AD is not the derivative of an arbitrary number of root iterations. The contact depth and active edge sensitivities follow the residual equations where smooth. For nonpositive load the footprint is empty. Published length, width, area and depth describe this solution.
+The patch solver brackets the scalar root and calculates the support edges. `solve_footprint` and `implicit_ribs` in [tensioned_ring.rs](src/pneumos/orma/tensioned_ring.rs) and `geometric_depth` and `geometric_load` in [tensioned_ring/solver.rs](src/pneumos/orma/tensioned_ring/solver.rs) share the accepted primal quadrature, form corrected load/geometry derivatives, then normalise the rib resultant. AD is not the derivative of an arbitrary number of root iterations. The contact depth and active edge sensitivities follow the residual equations where smooth. For nonpositive load the footprint is empty. Published length, width, area and depth describe this solution.
 
 The final representation is
 
@@ -668,7 +668,8 @@ Tiber's state force is **not** obtained by integrating the tread shear stress; S
 
 | File / type | Responsibility |
 |---|---|
-| [tiber.rs](src/pneumos/tiber.rs) — `Tiber` | Configuration, cached model, state stiffness, force and profile assembly |
+| [tiber.rs](src/pneumos/tiber.rs) — `Tiber` | Cached model, state stiffness, force and profile assembly |
+| [tiber/configuration.rs](src/pneumos/tiber/configuration.rs) | Setup, natural construction, initialisation and modal-compliance condensation |
 | [tiber/variants.rs](src/pneumos/tiber/variants.rs) — `TiberModel` | Bus-facing interface; Forma/legacy, Arcus, Corona |
 | [tiber/fourier.rs](src/pneumos/tiber/fourier.rs) — `RingCompliance` | Lateral-force and yaw compliance of beam or condensed shell |
 | [tiber/fourier.rs](src/pneumos/tiber/fourier.rs) — `LaminateShear` | Reference compliance, optional live pressure/spin sensitivities, width modes |
@@ -702,7 +703,7 @@ The internal states and derivatives live in `TyreData`, not in `Tiber`. Each eva
 
 The three stiffness modifiers are distinct. `tyres.modifiers.k_lat` scales effective translation stiffness inverse of H; `k_tors` scales inverse yaw compliance; `k_bend` inversely scales the spatial Fy response independently of state stiffness. The bus field k_lateral is legacy: on some paths it is nominal, on shell/Arcus/Corona effective. Always use k_lateral_effective for the state; this is not Cfy [N/rad].
 
-`Tiber::parametrise` clears previous reference caches, calls `passage::initialise`, reads corner/shared strategy keys and records prescribed lengths. `CornerSetup` in [pneumos.rs](src/pneumos.rs) owns key resolution. Setup-less default values can differ from omitted JSON defaults (notably relaxation lengths).
+`Tiber::parametrise` in [tiber/configuration.rs](src/pneumos/tiber/configuration.rs) clears previous reference caches, calls `passage::initialise`, reads corner/shared strategy keys and records prescribed lengths. `CornerSetup` in [corner_setup.rs](src/pneumos/corner_setup.rs) owns key resolution. Setup-less default values can differ from omitted JSON defaults (notably relaxation lengths).
 
 ### 6.3 Equivalent rigidity, pressure and tension
 
@@ -2092,7 +2093,7 @@ The wheel speed and all three structural states are integrated by the external i
 
 ### 13.1 Configuration workflow
 
-Start with [`setup_01.json`](setup_01.json). `CornerSetup` in [`src/pneumos.rs`](src/pneumos.rs) reads numeric per-corner keys at `tyres.fl`, `tyres.fr`, `tyres.rl`, `tyres.rr`. Dotted names refer to nested setup nodes. Ordinary `get` and `get_string` fall back to the Rust default if a corner key is absent. Only settings read with `get_shared`/`get_shared_string` use the top-level `tyres.<key>` as a second fallback, then their defaults. Do not assume that an arbitrary corner setting can be hoisted to the common node. The top-level `tyres.modifiers` applies global grip and rigidity modifiers. Setup flags read as numbers conventionally use one for on and zero for off. Selectors are strings. Most parameters are resolved once; changing the JSON string after parametrisation will not rebuild cached compliance.
+Start with [`setup_01.json`](setup_01.json). `CornerSetup` in [`src/pneumos/corner_setup.rs`](src/pneumos/corner_setup.rs) reads numeric per-corner keys at `tyres.fl`, `tyres.fr`, `tyres.rl`, `tyres.rr`. Dotted names refer to nested setup nodes. Ordinary `get` and `get_string` fall back to the Rust default if a corner key is absent. Only settings read with `get_shared`/`get_shared_string` use the top-level `tyres.<key>` as a second fallback, then their defaults. Do not assume that an arbitrary corner setting can be hoisted to the common node. The top-level `tyres.modifiers` applies global grip and rigidity modifiers. Setup flags read as numbers conventionally use one for on and zero for off. Selectors are strings. Most parameters are resolved once; changing the JSON string after parametrisation will not rebuild cached compliance.
 
 The natural construction data are nested under `construction`, including mould geometry, bead position, sidewall length, segment count, belt and casing. The compound parameters belong to Materia, the contact mesh and pressure controls to Orma/Stria, and material/thermal-response properties under `thermal`. Use consistent SI values; temperatures with suffix `_c` are entered in degrees Celsius, ply angles with `_deg` in degrees. Pressure is Pa in JSON. At 25 psi the gauge pressure is approximately 172,369 Pa.
 

@@ -29,6 +29,51 @@ alias. Keep the bus as the submodel boundary.
 - Historical study documents and workflows may refer to the source paths of
   earlier commits; keep those references when reproducing the old studies.
 
+## Automated style and review contract
+
+The repository owns formatting and editor settings in [`rustfmt.toml`](../rustfmt.toml),
+[`clippy.toml`](../clippy.toml), [`.editorconfig`](../.editorconfig) and
+[`.vscode/settings.json`](../.vscode/settings.json). [`AGENTS.md`](../AGENTS.md)
+applies the same engineering rules to coding agents.
+
+- Rust formatting uses a 110-column target, four spaces, stable Rust 2021
+  syntax rules and the version 1.100.1 formatter used in CI. Inline comments
+  are retained; the width is a target, not a reason to remove a physical explanation.
+- Use a consistent `snake_case` vocabulary. Keep standard symbols such as
+  `k_y`, `f_z` and `omega` when the physical meaning is documented; avoid
+  ambiguous names for dimensional intermediates. Preserve external bus and
+  JSON setup names and the public compatibility aliases.
+- Prefer named physical intermediate quantities over deeply nested
+  expressions. Do not change floating-point association, scalar arithmetic,
+  branch order, regularisation or allocation behaviour to make code prettier.
+- Organise implementations by responsibility: setup and initialisation,
+  physical laws, numerical solvers, runtime assembly and tests. A method
+  should normally have one physical responsibility. Aim for 20–60 lines,
+  review functions exceeding 100 lines or cognitive complexity 25, and
+  retain justified numerical kernels when splitting would obscure equations
+  or harm performance. Complexity warnings are advisory, not blanket errors.
+- [`tools/check_pneumos_docs.py`](../tools/check_pneumos_docs.py) checks
+  the file/method Rustdoc structure in first-party tyre source and reports
+  the number of inline unit annotations. It cannot infer physical dimensions
+  or prove that a mathematical explanation is correct; review those manually.
+- Leave vendored and path dependencies untouched. Keep formatting-only
+  changes distinct from physical or structural changes and run regressions.
+
+Local checks (add `--offline` to build, Clippy and test commands for the
+standalone offline export):
+
+```sh
+cargo +1.100.1 fmt
+cargo +1.100.1 fmt --check
+python3 tools/check_pneumos_docs.py
+cargo clippy --locked --all-targets --no-deps -- \
+  -W clippy::cognitive_complexity -W clippy::too_many_lines
+cargo test --locked --release
+```
+
+The pinned formatter is for consistent diffs; it does not increase the
+declared minimum Rust compiler version.
+
 ## Mathematical Rustdoc
 
 Document every nontrivial physical equation at its implementation site,

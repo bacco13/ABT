@@ -1,11 +1,11 @@
 # Export scope and provenance
 
 - Source: `111-simulations/toy-vehicle`, branch `pneumos-readability`,
-  commit `8e7dbf15a1f7d32f41258cbf040ea9da78b198b2`. The export is a snapshot,
+  commit `8fbcb0eb2dedd638d99b2d033b3e1aaf9274f6d8`. The export is a snapshot,
   not an automatic cross-repository synchronisation.
-- The 62 source blobs at `src/pneumos.rs` and under `src/pneumos/` and the two empirical tyre modules
+- The 67 source blobs at `src/pneumos.rs` and under `src/pneumos/` and the two empirical tyre modules
   (`src/principia.rs`, `src/lentus.rs`) match the source commit exactly.
-  The technical `README_Tyre.md` and updated tyre documentation are also byte-identical.
+  The technical `README_Tyre.md` and updated tyre documentation are also byte-identical. The new style configuration and documentation checker are shared.
   The historical `tyre` module is a compatibility alias for the new `pneumos`
   container, with no `mod.rs` files in the exported Pneumos tree.
 - `TyreData` and its contact cache declarations in the standalone bus are

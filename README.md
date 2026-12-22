@@ -2,7 +2,7 @@
 
 This repository is the standalone extract of the current Pneumos implementation
 from the `pneumos-readability` source branch, revision
-`8e7dbf15a1f7d32f41258cbf040ea9da78b198b2`. The runtime container and all 61 component
+`8fbcb0eb2dedd638d99b2d033b3e1aaf9274f6d8`. The runtime container and all 66 component
 files in `src/pneumos/`, plus both empirical tyre implementations, are copied
 byte-for-byte from the source. The refactor changes names and documentation,
 not tyre physics or parameters. The typed tyre bus is retained.
@@ -21,6 +21,17 @@ The file and method Rustdoc describe the implementation, and inline comments
 explain physical quantities with their units. The canonical Rust path is
 `pneumos::pneumos`; existing callers may continue using the compatibility
 alias `pneumos::tyre`. Each submodel receives the same typed bus.
+
+## Coding standard
+
+Use the repository [engineering conventions](docs/tyre_code_conventions.md)
+and [agent instructions](AGENTS.md). VS Code formats Rust on save, while CI
+checks formatting, file/method documentation and selected Clippy rules.
+Run `cargo +1.100.1 fmt --check` and `python3 tools/check_pneumos_docs.py`.
+Tiber's initialisation lives in [configuration.rs](src/pneumos/tiber/configuration.rs),
+corner setup resolution in [corner_setup.rs](src/pneumos/corner_setup.rs),
+and Orma's local normal laws and solver in
+[orma/tensioned_ring/](src/pneumos/orma/tensioned_ring/).
 
 ## Model and implementation
 

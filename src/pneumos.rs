@@ -19,6 +19,7 @@ use stria::BrushSettings;
 
 pub mod altus;
 mod catalog;
+mod corner_setup;
 pub mod equilibrium;
 mod inline_buffer;
 pub mod limen;
@@ -44,6 +45,8 @@ pub use altus::{
     LoadedRadius, LoadedRadiusModel, ShellRadius, SpringRadius,
 };
 pub use catalog::PneumosModel;
+pub use corner_setup::CornerSetup;
+pub(crate) use corner_setup::tyre_modifier;
 pub use equilibrium::{EquilibriumError, EquilibriumReport, TyreEquilibriumSolver};
 pub use limen::{Limen, LowSpeedContact};
 pub use materia::{Compound, Materia};
@@ -71,64 +74,6 @@ fn primitive_base<M: ModelType>() -> bool {
 
 /// Smooth speed scale used at standstill, in m/s.
 pub const STANDSTILL_SPEED: f64 = 0.25; // [m/s] smooth minimum speed scale
-
-/// Read a setup-wide, dimensionless tyre multiplier.
-pub(crate) fn tyre_modifier(parser: &ConfigurationParser, name: &str) -> f64 {
-    let key = format!("tyres.modifiers.{name}");
-    let scale = parser.get(&key, 1.0); // [-] validated setup multiplier
-    assert!(
-        scale.is_finite() && scale > 0.0,
-        "{key} must be positive and finite"
-    );
-    scale
-}
-
-/// Explicit corner-scoped access to the repository's configuration parser.
-pub struct CornerSetup<'a> {
-    parser: &'a ConfigurationParser,
-    corner: Corner,
-}
-
-impl CornerSetup<'_> {
-    /// Return the wheel corner whose data this instance owns on the bus.
-    pub fn corner(&self) -> Corner {
-        self.corner
-    }
-
-    /// Read a per-corner string setting, using the supplied default when absent.
-    pub fn get_string(&self, key: &str, default: &str) -> String {
-        self.parser.get_string(&self.key(key), default)
-    }
-
-    /// Read a corner override, falling back to the common tyre setting and
-    /// then the supplied default. Intended for shared strategy selectors.
-    pub fn get_shared_string(&self, key: &str, default: &str) -> String {
-        let common = self.parser.get_string(&format!("tyres.{key}"), default);
-        self.get_string(key, &common)
-    }
-
-    /// Read a numeric corner override, falling back to the common tyre
-    /// setting and then the supplied default (in the units of the setting).
-    pub fn get_shared(&self, key: &str, default: f64) -> f64 {
-        let common = self.parser.get(&format!("tyres.{key}"), default);
-        self.get(key, common)
-    }
-
-    /// Read a positive dimensionless global tyre multiplier.
-    pub(crate) fn modifier(&self, name: &str) -> f64 {
-        tyre_modifier(self.parser, name)
-    }
-
-    /// Read a numeric corner-specific value, in the units of its configuration key.
-    pub fn get(&self, key: &str, default: f64) -> f64 {
-        self.parser.get(&self.key(key), default)
-    }
-
-    /// Build the fully qualified corner setting path.
-    fn key(&self, name: &str) -> String {
-        format!("tyres.{}.{name}", self.corner.name())
-    }
-}
 
 /// The composed tyre submodels for one corner.
 #[derive(Debug)]
@@ -356,8 +301,10 @@ impl<V: PneumosVariant> Pneumos<V> {
         let road = data.world.ground_temperature; // [K] road surface temperature
         let vehicle_mass = data.chassis.m_tot; // [kg] total mass for the low-speed contact damping scale
         let d = data.tyres.at_mut(self.wheel.corner());
+
         // Orma: obtain the actual normal-load footprint and pressure passage.
         let passage = self.contact_patch.force_passage::<M>(d, passage);
+
         // Tiber: carried carcass loads and the corresponding structural compliance.
         let prepared = self.structural.prepare::<M>(d);
         let belt_properties = self.structural.belt_properties();
@@ -370,6 +317,7 @@ impl<V: PneumosVariant> Pneumos<V> {
             .profile::<M>(d, self.wheel.corner(), prepared);
         self.contact_patch.pressure_centre::<M>(d, &passage);
         let loads = [d.f_x, d.f_y, d.m_z]; // [N, N m] carried Fx, Fy and Mz before the low-speed limit
+
         // Stria: integrate the rolling tread traction once, including shell flattening.
         let mut heat = self.brush.forces::<M, V::Structure, V::Contact>(
             d,
@@ -380,6 +328,7 @@ impl<V: PneumosVariant> Pneumos<V> {
             self.thermal.contact_flash(),
             samples,
         );
+
         // The stiffness ratio must be available to every Limen operation
         // (target blending, energy guard and heat) as well as Tiber dynamics.
         self.structural
@@ -403,11 +352,12 @@ impl<V: PneumosVariant> Pneumos<V> {
         }
         let moment_arm = self.structural.force_arms().moment_arm(&belt); // [m] longitudinal-force arm in Mz
         let limit = d.friction_capacity; // [N] integrated local contact capacity
-        let force_scale = self // [-] low-speed combined-force limit multiplier
+        let force_scale = self
             .low_speed
             .limit_output::<M>(d, limit, moment_arm, vehicle_mass); // [-] applied low-speed force scale
-                                                                    // The stationary law has no resolved spin couple. Use the same
-                                                                    // rolling-passage share in the wheel equation and energy balance.
+
+        // The stationary law has no resolved spin couple. Use the same
+        // rolling-passage share in the wheel equation and energy balance.
         d.m_camber_spin = d.m_camber_spin * (M::c(1.0) - self.low_speed.weight::<M>(d.omega * d.r));
         self.low_speed.blend_target::<M>(d, limit, force_scale);
         self.low_speed.guard_energy::<M>(d);

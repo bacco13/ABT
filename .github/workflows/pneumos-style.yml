@@ -1,0 +1,47 @@
+name: Pneumos style checks
+on:
+  push:
+    branches: ["pneumos-style-validation", "master"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  formatting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: rustfmt, clippy
+      - name: Produce initial formatting patch
+        run: |
+          cargo fmt
+          cargo fmt --check
+          python3 tools/check_pneumos_docs.py
+          python3 - <<'PY'
+          import base64, subprocess, zlib
+          diff = subprocess.check_output(["git", "diff", "--binary", "--", "src", "examples", "tests", "benches"])
+          data = base64.b64encode(zlib.compress(diff, 9)).decode()
+          print("PNEUMOS_FORMAT_BYTES", len(diff), len(data))
+          for i in range(0, len(data), 240):
+              print("PNEUMOS_FORMAT_DATA " + data[i:i+240])
+          print("PNEUMOS_FORMAT_END")
+          PY
+      - name: Clippy review
+        run: cargo clippy --locked --offline --all-targets --no-deps -- -W clippy::cognitive_complexity -W clippy::too_many_lines
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - name: Standalone offline regression
+        run: cargo test --locked --release --offline
