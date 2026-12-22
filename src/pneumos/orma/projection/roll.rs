@@ -121,7 +121,6 @@ impl ShellProjection {
                     .iter()
                     .enumerate()
                     .filter_map(|(i, response)| {
-                        // [m] lateral overlap between rib and strip
                         let mid = centre(i);
                         let a = if i == 0 { bounds[i].0 } else { centre(i - 1) };
                         let b = if i + 1 == bounds.len() {
@@ -136,7 +135,7 @@ impl ShellProjection {
                             [left, right],
                             [a, mid, b],
                             [i == 0, i + 1 == bounds.len()],
-                        );
+                        ); // [m] integrated lateral strip weight
                         (w > M::c(0.0)).then(|| (w / scale, response))
                     });
                 let angle = rib.length * c(0.5) * inv_radius; // [rad] contact half-chord angle

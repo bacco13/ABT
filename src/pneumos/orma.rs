@@ -496,11 +496,10 @@ impl Orma {
             .iter()
             .fold(V::ZERO, |sum, rib| sum + rib.area()); // [m²] total footprint area integrated across ribs
         let mean = if area > V::ZERO && force > V::ZERO {
-            // [Pa] mean contact pressure
             force / area // [Pa] uniform widthwise mean pressure
         } else {
             V::ZERO
-        };
+        }; // [Pa] mean contact pressure
         for rib in ribs {
             rib.normal_force = mean * rib.area(); // [N] normal force assigned to the rib
         }
@@ -588,7 +587,8 @@ impl Orma {
         let area_scale = M::c(2.0 * self.belt_width) * length_scale; // [m²] area conversion scale in the footprint geometry
         let root = geometry_root_area(area) / area_scale.sqrt(); // [-] sqrt(S)
         let scale = (M::c(1.0) + root * root).sqrt(); // [-] sqrt(1+S)
-                                                      // The lookup returns dimensionless width and a scaled square root of contact depth.
+
+        // The lookup returns dimensionless width and a scaled square root of contact depth.
         let (width_fraction, depth_scale) = self.area_map.at::<M>(root / scale);
         let length = M::c(2.0) * length_scale * depth_scale * root * scale; // [m] centre chord
         let width = M::c(self.belt_width) * width_fraction; // [m] contact width
@@ -939,7 +939,6 @@ fn midspan_pressures<M: ModelType, C: ContactModel>(
             let pressure = passage
                 .resolved_pressure(i, zero)
                 .unwrap_or_else(|| {
-                    // [Pa] inflation pressure
                     C::panel_pressure::<M>(
                         rib.mean_contact_pressure(),
                         M::c(0.5) * rib.length,
@@ -948,7 +947,7 @@ fn midspan_pressures<M: ModelType, C: ContactModel>(
                         midspan_factor,
                         passage.pressure_curvature,
                     )
-                });
+                }); // [Pa] resolved local contact pressure
             (rib, pressure)
         })
         .collect()

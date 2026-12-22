@@ -28,11 +28,10 @@ pub(in crate::pneumos) fn strip_compliance(
 ) -> Result<Vec<Block>, &'static str> {
     let channels = if mode == 0 { 2 } else { 3 }; // [-] number of displacements per free meridian node
     let tangent = if mode == 0 {
-        // [N/m] modal stiffness matrix
         section.tangent.clone()
     } else {
         modal_stiffness(section, pressure, mode as f64, omega)
-    };
+    }; // [N/m] modal stiffness matrix
     let lower = factor_positive(&tangent, 0.0).ok_or("unstable shell contact modal tangent")?;
     let coeff = if mode == 0 { 1.0 / TAU } else { 2.0 / TAU }; // [-] Fourier normalization factor
     let mut blocks = vec![[[0.0; 3]; 3]; count * count]; // [m/N] unit-load strip displacement compliance blocks
@@ -303,12 +302,11 @@ pub(in crate::pneumos) fn modal_stiffness(
                 -n * t_r / (r * r),
             ); // [1/m²] bending-curvature operator per nodal displacement
             let twist = linear(
-                // [1/m²] twist-curvature operator per nodal displacement
                 hoop_difference,
                 2.0 * t_y / (ds * r),
                 dy,
                 -2.0 * t_r * n / (ds * r),
-            );
+            ); // [1/m²] twist-curvature operator per nodal displacement
             let thickness_factor = 0.5 * weight * mat.thickness * mat.thickness / 12.0; // [m⁴] reference element measure times thickness squared
             add_outer(
                 &mut local,

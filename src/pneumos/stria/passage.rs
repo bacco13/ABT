@@ -3,10 +3,8 @@
 //! Advances elastic bristle displacement and sliding distance along the patch, applies local
 //! friction and temperature, then integrates loads and heat. There is no second brush pass:
 //! all outputs and diagnostics are accumulated from the same traversal.
-//!
-//! One forward or reverse material traversal per rib.
 //! Constitutive laws, belt samples, and moment/energy quadrature live in
-//! their respective modules; this file only coordinates their order.
+//! their respective modules; this file coordinates their order.
 
 use super::{
     energy,
@@ -36,6 +34,10 @@ impl Stria {
     /// element's shear and resulting Fy have the vehicle's established sign.
     /// Reverse rolling traverses the same steady passage from the opposite
     /// edge. At zero speed the separate low-speed model supplies the target.
+    ///
+    /// This intentionally keeps the single traversal and accumulators together: splitting
+    /// the hot panel loop would require a large exchange record or extra brush pass.
+    /// Local constitutive, kinematic, energy and quadrature kernels are already separate.
     pub(super) fn evaluate_ribs<
         M: ModelType,
         S: StructureModel,
@@ -50,6 +52,7 @@ impl Stria {
         passage: Option<&ContactPassage<M::Value>>,
         mut samples: Option<&mut Vec<BrushPanel<M::Value>>>,
     ) -> Passage<M::Value> {
+        // Shared passage configuration and force/thermal accumulators.
         let BrushSettings {
             compound,
             pressure,
@@ -97,11 +100,10 @@ impl Stria {
         let flash_enabled = COMPACT_SURFACE || !persson_coupled && compound.friction_hot_ratio < 1.0;
         let ring_pressure_curvature = passage.and_then(|p| p.pressure_curvature);
         let count = if COMPACT_SURFACE {
-            // [-] longitudinal panel count
             COMPACT_NODE_COUNT
         } else {
             self.tread_segments
-        };
+        }; // [-] longitudinal panel count
         let adaptive_mesh = COMPACT_SURFACE
             || adaptive_mesh
                 && mesh::supported(count)
@@ -127,6 +129,8 @@ impl Stria {
         // directly between the two positions already needed for the moment.
         let integrate_lateral = S::HARMONIC_BELT && regularized;
         let mut inverse_speed = None; // [s/m] reciprocal passage speed
+
+        // Rib geometry, temperature and stiffness, followed by one material traversal.
         for (rib_index, rib) in ribs.into_iter().enumerate() {
             if rib.length <= zero
                 || rib.width <= zero
@@ -203,17 +207,13 @@ impl Stria {
                     * speed;
                 AdaptiveMesh::new(drive, capacity, count)
             });
-            let direction_sign = if input.rolling_speed > zero {
-                // [-] sign of rolling direction
-                1.0
-            } else {
-                -1.0
-            };
+            let direction_sign = if input.rolling_speed > zero { 1.0 } else { -1.0 }; // [-] sign of rolling direction
             let direction = c(direction_sign); // [-] signed material passage direction
             let strain_direction = M::c(direction_sign); // [-] signed direction used to mirror belt strain
-                                                         // Pair the upstream and downstream locations. Their belt modes
-                                                         // have the same absolute coordinate, but the brush still visits
-                                                         // every panel in the original transit order.
+
+            // Pair the upstream and downstream locations. Their belt modes
+            // have the same absolute coordinate, but the brush still visits
+            // every panel in the original transit order.
             let compact = COMPACT_SURFACE || mesh.as_ref().is_some_and(AdaptiveMesh::compact);
             let grid = RibGrid {
                 mesh: mesh.as_ref(),
@@ -313,7 +313,6 @@ impl Stria {
                     }
                 }
                 let normal_pressure = if COMPACT_SURFACE {
-                    // [Pa] road-normal pressure
                     mean_contact_pressure * pressure_shape
                 } else {
                     passage
@@ -332,16 +331,14 @@ impl Stria {
                                 )
                             }
                         })
-                };
+                }; // [Pa] road-normal pressure
                 let rise = local_flash.as_ref().map_or(zero, |history| {
-                    // [K] local flash temperature rise
                     let rise = history.rise(); // [K] local flash temperature rise
                     flash_rise_area = flash_rise_area + rise * sample_area;
                     rise
-                });
+                }); // [K] local flash temperature rise
                 let temperature = entry_temperature + rise; // [K] surface temperature including flash rise
                 let friction = grip::coefficient::<M>(
-                    // [-] local friction coefficient after reductions
                     grip_law,
                     GripInput {
                         reference_friction: input.zero_speed_friction,
@@ -353,7 +350,7 @@ impl Stria {
                         persson_grip,
                         cold_fraction,
                     },
-                );
+                ); // [-] local friction coefficient after reductions
                 let shear_stress_limit = friction * normal_pressure; // [Pa] local Coulomb shear-stress limit
                 let delta_x = step_t * belt_velocity_x; // [m] deltasxi
                 let previous_x = tread.x; // [m] preceding longitudinal tread deflection, exim1
@@ -408,6 +405,7 @@ impl Stria {
                     continue;
                 }
 
+                // Local adhesion/sliding return law.
                 let ReturnResult {
                     tau_x,
                     tau_y,
@@ -437,6 +435,7 @@ impl Stria {
                 rib_sticking_length = rib_sticking_length + step_x * stick_weight;
                 let sliding = tread.sliding;
 
+                // Sliding work, rubber energy and flash-temperature transport.
                 let mut panel_heat_flux = zero; // [W/m²] local frictional heat flux
                 let mut persson_distance = zero; // [m] increment of sliding distance used by grip law
                 if COMPACT_SURFACE || thermal.is_some() || (flash_enabled && sliding) {
@@ -492,6 +491,7 @@ impl Stria {
                     let midpoint = entry_temperature + (rise + end_rise) * half;
                     persson_grip = compound.advance_persson::<M>(persson_grip, persson_distance, midpoint);
                 }
+                // Integrate panel traction and its moments using the same stress sample.
                 let PanelLoads {
                     longitudinal_force,
                     lateral_force,
@@ -572,6 +572,7 @@ impl Stria {
                 map.accumulate(q_rubber_hyst, &mut heat.q_rubber_hyst);
             }
         }
+        // Publish the integrated force, moment, heat and stiffness result.
         output.yaw_moment = raw_moment + output.f_x * input.belt.effective_center * M::c(yaw_arm_reduction);
         output.m_z = raw_moment - M::c(lateral_offset) * output.f_x;
         if integrated_normal > zero {

@@ -427,11 +427,10 @@ impl<V: Scalar> SectionPatch<V> {
             // dh / g'(y) when depth changes.
             let active_centre = self.centre_from_primal(centre);
             let centre = if keep_accepted_root {
-                // [m] centreline contact location
                 c(centre) + (active_centre - c(active_centre.to_f64()))
             } else {
                 active_centre
-            };
+            }; // [m] centreline contact location
             let h = V::from_f64(depth);
             let edge_at = |edge: f64, side: f64| {
                 if side * edge >= self.half_width.to_f64() {

@@ -416,11 +416,10 @@ impl<'a, V: Scalar> BeltPassage<'a, V> {
         };
         let lateral_slope = (S::HARMONIC_BELT && needs_lateral_slope).then(|| lateral.slope());
         let lateral_at_centre = if S::HARMONIC_BELT {
-            // [m] lateral displacement evaluated at patch centre
             series(&lateral.cosine[..F], -V::ONE)
         } else {
             V::ZERO
-        };
+        }; // [m] lateral displacement evaluated at patch centre
         let axial = belt.longitudinal_belt.as_ref().map(|axial| {
             let sine = axial.strain_modes.map(|part| part[0]);
             let cosine = axial.strain_modes.map(|part| part[1]);

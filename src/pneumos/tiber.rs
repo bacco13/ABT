@@ -244,10 +244,9 @@ impl Tiber {
         let belt_speed = omega * radius; // [m/s] circumferential belt speed
         let mass_per_length = M::c(self.belt_density * self.belt_width * self.belt_thickness); // [kg/m] belt linear density
         let pneumatic = match self.natural_tension_per_pa {
-            // [N] pressure-induced hoop tension
             Some(tension_per_pa) => pressure * M::c(tension_per_pa),
             None => pressure * radius * M::c(self.belt_width),
-        };
+        }; // [N] pressure-induced hoop tension
         pneumatic + mass_per_length * belt_speed * belt_speed
     }
 

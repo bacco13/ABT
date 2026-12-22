@@ -203,8 +203,9 @@ pub(super) fn advance<M: ModelType>(
         if shear_stiffness * trial_magnitude > shear_stress_limit {
             sliding = true;
             let limit_deformation = shear_stress_limit / shear_stiffness; // [m] Maximum deflection at the Coulomb stress limit
-                                                                          // Seed an upstream deflection to avoid division by zero
-                                                                          // when sliding starts at the first sample.
+
+            // Seed an upstream deflection to avoid division by zero
+            // when sliding starts at the first sample.
             let (seed_x, seed_y, seed_magnitude) = if first_panel && belt_speed > zero {
                 let seed = M::c(settings.sliding_seed_deformation); // [m] appendix first-element seed
                 (

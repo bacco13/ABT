@@ -23,8 +23,9 @@ impl<V: Scalar> PressureProfile<V> {
         let half_length = length * c(0.5); // [m] contact half-chord
         let step = half_length / c(PRESSURE_INTERVALS as f64); // [m] spacing of positive-side pressure nodes
         let pressure = mass.map(|f| f / (length * width / c(PRESSURE_INTERVALS as f64))); // [Pa] pressure at the reconstructed nodes
-                                                                                          // The centre basis has half the integral of an interior basis on
-                                                                                          // the positive side of the footprint. The end basis is unused.
+
+        // The centre basis has half the integral of an interior basis on
+        // the positive side of the footprint. The end basis is unused.
         let mut pressure = pressure; // [Pa] pressure at the reconstructed nodes
         pressure[0] = pressure[0] * c(2.0);
         let mut integral = [V::ZERO; PRESSURE_NODES]; // [Pa m] longitudinal integral of pressure from patch centre

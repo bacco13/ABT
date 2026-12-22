@@ -2,7 +2,7 @@
 
 This repository is the standalone extract of the current Pneumos implementation
 from the `pneumos-readability` source branch, revision
-`8fbcb0eb2dedd638d99b2d033b3e1aaf9274f6d8`. The runtime container and all 66 component
+`de74a913a5e7370f5686664ba4654c2c90f3557e`. The runtime container and all 66 component
 files in `src/pneumos/`, plus both empirical tyre implementations, are copied
 byte-for-byte from the source. The refactor changes names and documentation,
 not tyre physics or parameters. The typed tyre bus is retained.

@@ -37,10 +37,9 @@ impl LongitudinalPressure {
     /// Construct and normalise the raised-parabolic longitudinal profile.
     fn new(exponent: f64, count: usize) -> Self {
         let mut profile = Self {
-            // [-] normalized mean-one pressure profile
             exponent: exponent.max(2.0),
             panel_factors: Vec::new(),
-        };
+        }; // [-] normalized mean-one pressure law
         profile.panel_factors = (1..=count)
             .map(|index| profile.average(index, count))
             .collect();

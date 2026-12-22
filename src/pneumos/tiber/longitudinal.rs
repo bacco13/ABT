@@ -99,15 +99,15 @@ impl<V: Scalar> LongitudinalBelt<V> {
         let length = c(std::f64::consts::TAU) * radius; // [m] full belt circumference
         let inverse_radius = V::ONE / radius; // [1/m] reciprocal rolling radius
         let casing = casing_stiffness.max(V::ZERO); // [N/m] total longitudinal casing support stiffness
-                                                    // The same chord angle advances every Fourier mode. Evaluate its
-                                                    // fundamental once and generate the rest by the harmonic recurrence.
+
+        // The same chord angle advances every Fourier mode. Evaluate its
+        // fundamental once and generate the rest by the harmonic recurrence.
         let angle = inverse_radius * half_length; // [rad] contact or evaluation azimuth
         let cosine = angle.cos();
         let twice_cosine = cosine + cosine;
         let mut previous = [V::ZERO, V::ONE];
         let mut current = [angle.sin(), cosine];
         let strain_modes = std::array::from_fn(|i| {
-            // [-] even and odd longitudinal strain harmonic amplitudes
             let k = c((i + 1) as f64) * inverse_radius; // [1/m] circumferential harmonic wavenumber
             let [cosine, sine] = traction_harmonics(k * half_length, current);
             (previous, current) = (
@@ -116,7 +116,7 @@ impl<V: Scalar> LongitudinalBelt<V> {
             );
             let gain = c(2.0) * force * k / (casing + c(ea) * length * k * k); // [-] strain scale from the prescribed shear force and modal stiffness
             [gain * cosine, gain * sine]
-        });
+        }); // [-] even and odd longitudinal strain harmonic amplitudes
         Self {
             inverse_radius,
             strain_modes,

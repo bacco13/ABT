@@ -364,6 +364,9 @@ impl Stria {
     }
 }
 
+// Public compatibility path for existing clients.
+pub use self::Stria as BrushModel;
+
 #[cfg(test)]
 mod regularized_return_tests {
     use super::*;
@@ -612,5 +615,3 @@ mod regularized_return_tests {
         assert!((D::derivative(y, 0) - finite).abs() < 1e-8);
     }
 }
-
-pub use self::Stria as BrushModel;

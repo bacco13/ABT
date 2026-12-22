@@ -25,7 +25,8 @@ impl LateralMesh {
             "rib_shoulder_refinement must be in [0, 1]"
         );
         let mut edges = vec![0.0; count + 1]; // [-] normalized lateral mesh edges
-                                              // Construct mirrored pairs to avoid numerical asymmetry.
+
+        // Construct mirrored pairs to avoid numerical asymmetry.
         for i in 0..=count / 2 {
             let t = i as f64 / count as f64; // [-] normalized mesh coordinate
             let f = (1.0 - refinement) * t + 0.5 * refinement * (1.0 - (std::f64::consts::PI * t).cos());

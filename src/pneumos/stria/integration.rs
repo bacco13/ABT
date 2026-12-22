@@ -62,15 +62,11 @@ pub(super) fn panel_loads<M: ModelType>(
     // Accumulate loads and moments of the actual tread tractions.
     let mut lateral_force = tau_y * sample_area; // [N] lateral resultant force
     let mut longitudinal_force = tau_x * sample_area; // [N] longitudinal resultant force
-                                                      // Compact sliding panels use an averaged pressure cap. Use
-                                                      // their centre as the lever arm for the panel-average stress.
+
+    // Compact sliding panels use an averaged pressure cap. Use
+    // their centre as the lever arm for the panel-average stress.
     let lateral_arm = if compact { midpoint } else { x }; // [m] longitudinal lever arm of lateral traction
-    let axial_arm = if compact {
-        // [m] lateral lever arm of longitudinal traction
-        (start_y + end_y) * half
-    } else {
-        end_y
-    };
+    let axial_arm = if compact { (start_y + end_y) * half } else { end_y }; // [m] lateral lever arm of longitudinal traction
     let mut lateral_covariance = zero;
     let mut longitudinal_covariance = zero;
     if compact && stick_weight > zero {

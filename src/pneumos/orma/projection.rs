@@ -238,12 +238,11 @@ impl ShellProjection {
             _ => None,
         };
         let residual_force = baseline.as_ref().map_or(force, |loads| {
-            // [N] normal load remaining after inflation support
             force
                 - loads
                     .iter()
                     .fold(V::ZERO, |sum, &load| sum + load)
-        });
+        }); // [N] normal load remaining after inflation support
         if residual_force <= V::ZERO {
             return;
         }
@@ -332,7 +331,6 @@ impl ShellProjection {
             average_rib_rows(&mut compliance, mesh);
         }
         let loads = if patch.project_road_area && self.pressure_smoothing > 0.0 {
-            // [N] normal load associated with each contact rib
             // Rounded structural support retains the membrane baseline and
             // the exact normal resultant. An invalid numerical solve is
             // reported, with a conservative hard-contact fallback.
@@ -355,7 +353,7 @@ impl ShellProjection {
             implicit_loads(&compliance, &gap, residual_force)
         } else {
             equilibrium(&compliance, &gap, residual_force).map(|result| result.forces)
-        };
+        }; // [N] normal load associated with each contact rib
         if let Some(mut loads) = loads {
             if patch.project_road_area {
                 average_rib_basis(&mut loads, mesh, false);

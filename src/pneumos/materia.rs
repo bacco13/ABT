@@ -317,18 +317,18 @@ impl Materia {
     pub(crate) fn persson_hot_factor<M: ModelType>(&self, temperature: M::Value) -> M::Value {
         let shift = self.persson.hot_temperature_shift; // [K] temperature difference between hot and cold optima
         let hot_peak = self.persson.hot_peak_ratio; // [-] hot peak relative to cold peak
-                                                    // Preserve the ordering constraint even for an unusually narrow cold curve.
+
+        // Preserve the ordering constraint even for an unusually narrow cold curve.
         let decay = self.thermal.friction_decay.min(MAX_PERSSON_DECAY); // [1/K²] bounded cold Gaussian temperature decay
         let ratio_at_peak = hot_peak * (decay * shift * shift).exp(); // [-] hot/cold ratio at the shifted peak temperature
         let log_odds = (ratio_at_peak / (1.0 - ratio_at_peak)).ln(); // [-] logit of the ratio at the shifted peak
         let slope = 2.0 * decay * shift / (1.0 - ratio_at_peak); // [1/K] logit derivative at the shifted peak
         let delta = temperature - M::c(self.thermal.optimum + shift); // [K] temperature relative to shifted hot optimum
         let curvature = if delta < M::c(0.0) {
-            // [1/K²] logit curvature coefficient
             PERSSON_LOGIT_CURVATURE_COLD * decay
         } else {
             PERSSON_LOGIT_CURVATURE_HOT * decay
-        };
+        }; // [1/K²] logit curvature coefficient
         let logit = M::c(log_odds) + delta * (M::c(slope) + M::c(curvature) * delta.abs()); // [-] temperature-dependent log odds of the hot/cold ratio
         let ratio = M::c(1.0) / (M::c(1.0) + (-logit).min(M::c(MAX_LOGISTIC_EXPONENT)).exp()); // [-] hot-to-cold envelope ratio
         (-(M::c(decay) * (delta + M::c(shift)) * (delta + M::c(shift)))).exp() * ratio
@@ -375,7 +375,6 @@ impl Materia {
         let log_shift = ((M::c(reference.reference) - bulk) / M::c(reference.shift_temperature))
             .clamp(M::c(-40.0), M::c(40.0)); // [-] log of temperature shift factor
         let reduced_frequency = frequency.abs() / M::c(reference.reference_frequency) * log_shift.exp(); // [-] omega*tau
-                                                                                                         // [-] Real and imaginary parts of the Maxwell branch response.
         let (storage_fraction, loss_fraction) = if reduced_frequency > M::c(1.0) {
             let inverse = M::c(1.0) / reduced_frequency; // [-] avoids squaring large reduced frequencies
             let response = M::c(1.0) + inverse * inverse; // [-] denominator of the dimensionless Maxwell response
@@ -384,7 +383,7 @@ impl Materia {
             let squared = reduced_frequency * reduced_frequency; // [-] squared reduced frequency
             let response = M::c(1.0) + squared; // [-] denominator of the dimensionless Maxwell response
             (squared / response, reduced_frequency / response)
-        };
+        }; // [-] normalized storage and loss fractions
         let branch = M::c(2.0 * (1.0 - reference.relaxed_ratio)); // [-] Maxwell spring / Gref
         let storage = M::c(reference.relaxed_ratio) + branch * storage_fraction; // [-] G'/Gref
         let loss = branch * loss_fraction; // [-] G''/Gref
@@ -460,6 +459,9 @@ impl Materia {
         self.mu_static / (1.0 + self.friction_speed_coefficient * slip_speed.abs())
     }
 }
+
+// Public compatibility path for existing clients.
+pub use self::Materia as Compound;
 
 #[cfg(test)]
 mod persson_tests {
@@ -549,5 +551,3 @@ mod persson_tests {
         assert!((step(initial, warm) - expected).abs() < 1e-14);
     }
 }
-
-pub use self::Materia as Compound;

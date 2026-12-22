@@ -104,11 +104,10 @@ impl ShellLoadedRadius {
         model: ShellModel,
     ) -> Result<Self, &'static str> {
         let pressure_step = if model == ShellModel::Finite {
-            // [-] fractional inflation-pressure sample offset
             FINITE_PRESSURE_STEP
         } else {
             LINEAR_PRESSURE_STEP
-        };
+        }; // [-] fractional inflation-pressure sample offset
         let points = std::thread::scope(|scope| {
             let mut threads = Vec::with_capacity(6);
             for omega in [0.0, MAX_OMEGA] {
@@ -170,11 +169,10 @@ impl ShellLoadedRadius {
         let speed = omega / V::from_f64(MAX_OMEGA);
         let spin = saturate_unit(speed * speed);
         let pressure_weights = [
-            // [-] interpolation weights in normalized pressure
             V::from_f64(0.5) * p * (p - V::ONE),
             V::ONE - p * p,
             V::from_f64(0.5) * p * (p + V::ONE),
-        ];
+        ]; // [-] interpolation weights in normalized pressure
         let weights = [V::ONE - spin, spin]
             .into_iter()
             .flat_map(|s| pressure_weights.map(|w| w * s));

@@ -470,7 +470,6 @@ impl<V: Scalar> RingCompliance<V> {
         let mut rotation = V::ZERO; // [rad/(N m)] accumulated point-couple compliance
         let mut modes = [V::ZERO; HARMONICS]; // [m/N] point-force compliance by harmonic
         let moment_modes = std::array::from_fn(|i| {
-            // [1/N] point-moment lateral displacement compliance by harmonic
             let k = c((i + 1) as f64) * inverse_radius; // [1/m] circumferential harmonic wavenumber
             let k2 = k * k; // [1/m²] squared modal wavenumber
             let compliance = // [m/N] one harmonic lateral force compliance
@@ -481,7 +480,7 @@ impl<V: Scalar> RingCompliance<V> {
             }
             rotation = rotation + compliance * k2;
             compliance * k
-        });
+        }); // [1/N] point-moment lateral displacement compliance by harmonic
         Self {
             centre,
             rotation,

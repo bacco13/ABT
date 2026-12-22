@@ -62,26 +62,23 @@ pub(super) fn coefficient<M: ModelType>(law: GripLaw<'_, M::Scalar>, input: Grip
     } = input;
     let zero = M::c(0.0);
     let cold_factor = if persson_coupled {
-        // [-] temperature-dependent cold friction factor
         compound.persson_cold_factor::<M>(temperature)
     } else {
         zero
-    };
+    }; // [-] temperature-dependent cold friction factor
     let cold_base = if persson_coupled {
-        // [-] cold friction coefficient before sliding reductions
         reference_friction * cold_factor
     } else if local_grip_feedback && (M::DIRECTIONS != 0 || temperature != entry_temperature) {
         // Active values still evaluate the live temperature derivative.
         reference_friction * compound.temperature_friction_factor::<M>(temperature)
     } else {
         zero_speed_friction
-    };
+    }; // [-] cold friction coefficient before sliding reductions
     let speed_friction = if speed_sensitive_friction {
-        // [-] speed-dependent friction contribution
         compound.treadsim_friction::<M>(cold_base, belt_speed)
     } else {
         cold_base
-    };
+    }; // [-] speed-dependent friction contribution
     let cold_friction = compound.contact_pressure_friction::<M>(speed_friction, normal_pressure); // [-] cold local friction coefficient
     if persson_coupled {
         cold_friction * persson_grip.min(cold_factor) / cold_factor.max(M::c(COLD_GRIP_FLOOR))

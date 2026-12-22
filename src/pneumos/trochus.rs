@@ -111,7 +111,8 @@ impl Trochus {
             + d.y * w_roll_dot
             + w_dot;
         let safe_mass = (d.m * d.m + M::c(1.0e-18)).sqrt(); // [kg] regularized unsprung mass
-                                                            // [m/s²] Net unsprung acceleration relative to its moving chassis corner.
+
+        // [m/s²] Net unsprung acceleration relative to its moving chassis corner.
         d.w_dot = (crate::world::contact::vertical_reaction(d) - d.f_z_suspension - d.m * gravity)
             / safe_mass
             - corner_acceleration;

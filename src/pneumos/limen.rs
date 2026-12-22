@@ -274,9 +274,10 @@ impl Limen {
            // adhesion. This prevents sustained sliding from winding up an
            // unrealistically large spring that rebounds after braking.
         let decay = M::c(1.0) - force_scale * (M::c(1.0) - overload_decay); // [-] stored-memory decay fraction
-                                                                            // At w=1, scale the deformation velocity by the same factor as
-                                                                            // the output force. Then contact work minus spring-energy rate is
-                                                                            // scale*(Cx*sigma_x² + Cy*v²) plus nonnegative decay losses.
+
+        // At w=1, scale the deformation velocity by the same factor as
+        // the output force. Then contact work minus spring-energy rate is
+        // scale*(Cx*sigma_x² + Cy*v²) plus nonnegative decay losses.
         let x = d.k_longitudinal * ((M::c(1.0) - decay) * d.dx + tau_x * force_scale * d.sigma_x); // [N] numerical target, not an additional road force
         let y = d.k_lateral_effective * ((M::c(1.0) - decay) * d.dy - tau_y * force_scale * d.v); // [N] numerical target, not an additional road force
         d.f_x_brush = d.f_x_brush + w * (x - d.f_x_brush);

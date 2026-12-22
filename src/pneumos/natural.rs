@@ -67,13 +67,11 @@ pub(super) fn read_ply(setup: &CornerSetup<'_>, group: &str) -> PlyPair {
     let read = |key: &str| get(&format!("{group}.{key}"), f64::NAN);
     let fraction = read("fibre_volume_fraction"); // [-] cord volume fraction
     let along_cord = if fraction.is_nan() {
-        // [Pa] effective modulus along the ply cords
         read("e1")
     } else {
         mix_constituents(fraction, read("fibre_e"), read("matrix_e"))
-    };
+    }; // [Pa] effective modulus along the ply cords
     let density = if fraction.is_nan() {
-        // [kg/m³] effective mass density
         read("density")
     } else {
         mix_constituents(
@@ -81,7 +79,7 @@ pub(super) fn read_ply(setup: &CornerSetup<'_>, group: &str) -> PlyPair {
             read("fibre_density"),
             read("matrix_density"),
         )
-    };
+    }; // [kg/m³] effective mass density
     PlyPair {
         angle_deg: read("angle_deg"),
         thickness: read("ply_thickness"),

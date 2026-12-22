@@ -111,8 +111,9 @@ impl FiniteContact {
         let radians = (0..QUADRATURE)
             .map(|i| {
                 let spacing = PI / (QUADRATURE - 1) as f64; // [rad] azimuthal quadrature spacing
-                                                            // Full azimuth and full meridian from their mirror halves,
-                                                            // together with the meridian Gauss weight of 1/2.
+
+                // Full azimuth and full meridian from their mirror halves,
+                // together with the meridian Gauss weight of 1/2.
                 let weight = if i == 0 || i + 1 == QUADRATURE {
                     spacing
                 } else {

@@ -110,8 +110,8 @@ impl Tiber {
             "longitudinal_force_yaw_arm_reduction",
             defaults.longitudinal_force_yaw_arm_reduction,
         ); // [-] epsyprime
+        // Lateral offset y0 [m] of the force application point.
         self.lateral_offset = setup.get("lateral_offset", defaults.lateral_offset);
-        // [m] y0
     }
 
     /// Read the relaxation strategy, length scales [m] and standstill speed [m/s].
@@ -198,71 +198,93 @@ impl Tiber {
             "fourier_shell longitudinal stiffness requires the laminate shell"
         );
         if let Some(meridian) = meridian {
-            let project =
-                |section: &NaturalSection, meridian: &ContactMeridian, width_modes, longitudinal_modes| {
-                    let response = orma::belt_shear_compliance(
-                        meridian,
-                        section.pressure,
-                        section.shoulder_index,
-                        fourier::MOMENT_HARMONICS,
-                        width_modes,
-                        longitudinal_modes,
-                    )
-                    .expect("could not condense the belt shear response");
-                    response
-                };
-            let modes = if use_width { fourier::HARMONICS } else { 0 };
-            let longitudinal_modes = if use_longitudinal_shell {
-                fourier::HARMONICS
-            } else {
-                0
-            };
-            let response = project(section, meridian, modes, longitudinal_modes);
-            let longitudinal =
-                use_longitudinal_shell.then(|| LongitudinalCompliance::from_shell(&response.longitudinal));
-            let reference = ShearCoefficients::from_shell(&response.primary);
-            let width = use_width.then(|| {
-                WidthShear::new(
-                    section.belt_width * 0.5,
-                    &response.primary,
-                    &response.width,
-                )
-            });
-            let live = (setup.get("use_live_belt_shear", 0.0) >= 0.5).then(|| {
-                let p = section.pressure; // [Pa] reference inflation pressure
-                                          // Initialisation-only pressure and road-speed secants.
-                const PRESSURE_FRACTION: f64 = 0.2; // [-] relative pressure sample step for live shear
-                const PROBE_SPEED_KPH: f64 = 200.0; // [km/h] rolling speed for the centrifugal-stiffness sample
-                let pressure_step = PRESSURE_FRACTION * p; // [Pa] pressure increment for live compliance
-                let omega = (PROBE_SPEED_KPH / 3.6) / section.radius; // [rad/s] angular speed
-                let evaluate = |pressure, omega| {
-                    let free = construction
-                        .solve_at_spin(pressure, omega)
-                        .expect("could not solve the perturbed belt shape");
-                    let meridian = construction
-                        .contact_meridian_at_spin(&free, omega)
-                        .expect("could not linearize the perturbed belt shell");
-                    ShearCoefficients::from_shell(&project(&free, &meridian, 0, 0).primary)
-                };
-                let lo = evaluate(p - pressure_step, 0.0);
-                let hi = evaluate(p + pressure_step, 0.0);
-                let spin = evaluate(p, omega);
-                LiveShear::new(
-                    p,
-                    pressure_step,
-                    omega * omega,
-                    &reference,
-                    &lo,
-                    &hi,
-                    &spin,
-                )
-            });
-            self.laminate_shear = Some(std::sync::Arc::new(LaminateShear {
-                reference,
-                live,
-                width,
-                longitudinal,
-            }));
+            self.cache_shell_response(
+                section,
+                construction,
+                setup,
+                meridian,
+                use_width,
+                use_longitudinal_shell,
+            );
         }
+    }
+
+    /// Condense and cache the reference Fourier shell, width warp, and optional live shear response.
+    /// Reference pressure [Pa], rolling radius [m], and condensed compliance [m/N].
+    /// Called only at initialisation; runtime force evaluation uses the cached coefficients.
+    fn cache_shell_response(
+        &mut self,
+        section: &NaturalSection,
+        construction: &NaturalConstruction,
+        setup: &CornerSetup<'_>,
+        meridian: &ContactMeridian,
+        use_width: bool,
+        use_longitudinal_shell: bool,
+    ) {
+        let project =
+            |section: &NaturalSection, meridian: &ContactMeridian, width_modes, longitudinal_modes| {
+                orma::belt_shear_compliance(
+                    meridian,
+                    section.pressure,
+                    section.shoulder_index,
+                    fourier::MOMENT_HARMONICS,
+                    width_modes,
+                    longitudinal_modes,
+                )
+                .expect("could not condense the belt shear response")
+            };
+        let modes = if use_width { fourier::HARMONICS } else { 0 };
+        let longitudinal_modes = if use_longitudinal_shell {
+            fourier::HARMONICS
+        } else {
+            0
+        };
+        let response = project(section, meridian, modes, longitudinal_modes);
+        let longitudinal =
+            use_longitudinal_shell.then(|| LongitudinalCompliance::from_shell(&response.longitudinal));
+        let reference = ShearCoefficients::from_shell(&response.primary);
+        let width = use_width.then(|| {
+            WidthShear::new(
+                section.belt_width * 0.5,
+                &response.primary,
+                &response.width,
+            )
+        });
+        let live = (setup.get("use_live_belt_shear", 0.0) >= 0.5).then(|| {
+            let p = section.pressure; // [Pa] reference inflation pressure
+
+            // Initialisation-only pressure and road-speed secants.
+            const PRESSURE_FRACTION: f64 = 0.2; // [-] relative pressure sample step for live shear
+            const PROBE_SPEED_KPH: f64 = 200.0; // [km/h] rolling speed for the centrifugal-stiffness sample
+            let pressure_step = PRESSURE_FRACTION * p; // [Pa] pressure increment for live compliance
+            let omega = (PROBE_SPEED_KPH / 3.6) / section.radius; // [rad/s] angular speed
+            let evaluate = |pressure, omega| {
+                let free = construction
+                    .solve_at_spin(pressure, omega)
+                    .expect("could not solve the perturbed belt shape");
+                let meridian = construction
+                    .contact_meridian_at_spin(&free, omega)
+                    .expect("could not linearize the perturbed belt shell");
+                ShearCoefficients::from_shell(&project(&free, &meridian, 0, 0).primary)
+            };
+            let lo = evaluate(p - pressure_step, 0.0);
+            let hi = evaluate(p + pressure_step, 0.0);
+            let spin = evaluate(p, omega);
+            LiveShear::new(
+                p,
+                pressure_step,
+                omega * omega,
+                &reference,
+                &lo,
+                &hi,
+                &spin,
+            )
+        });
+        self.laminate_shear = Some(std::sync::Arc::new(LaminateShear {
+            reference,
+            live,
+            width,
+            longitudinal,
+        }));
     }
 }

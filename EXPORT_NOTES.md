@@ -1,7 +1,7 @@
 # Export scope and provenance
 
 - Source: `111-simulations/toy-vehicle`, branch `pneumos-readability`,
-  commit `8fbcb0eb2dedd638d99b2d033b3e1aaf9274f6d8`. The export is a snapshot,
+  commit `de74a913a5e7370f5686664ba4654c2c90f3557e`. The export is a snapshot,
   not an automatic cross-repository synchronisation.
 - The 67 source blobs at `src/pneumos.rs` and under `src/pneumos/` and the two empirical tyre modules
   (`src/principia.rs`, `src/lentus.rs`) match the source commit exactly.
@@ -23,7 +23,8 @@
   `tests/tyre.rs`, `tests/tyre_loaded_radius.rs` and `tests/tyre_variants.rs`
   retain only their standalone tyre cases; the loaded-radius benchmark omits
   its full-vehicle timings. The full vehicle model and vehicle-only tests,
-  examples, workflow files and source Git history are excluded.
+  examples, source vehicle workflows and source Git history are excluded.
+  A standalone workflow checks formatting, documentation, Clippy and offline tests.
 - JSON setup files preserve the source `tyres` and `world` nodes exactly
   in value, omitting full-vehicle configuration sections. The separate
   `setup_shell_flattening.json` is a diagnostic derived from the latest
