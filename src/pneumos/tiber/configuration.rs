@@ -110,6 +110,7 @@ impl Tiber {
             "longitudinal_force_yaw_arm_reduction",
             defaults.longitudinal_force_yaw_arm_reduction,
         ); // [-] epsyprime
+
         // Lateral offset y0 [m] of the force application point.
         self.lateral_offset = setup.get("lateral_offset", defaults.lateral_offset);
     }

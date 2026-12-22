@@ -1,7 +1,7 @@
 # Export scope and provenance
 
 - Source: `111-simulations/toy-vehicle`, branch `pneumos-readability`,
-  commit `de74a913a5e7370f5686664ba4654c2c90f3557e`. The export is a snapshot,
+  commit `8509efe829255a6ea6bd64d8dcf9b048ed0e3c17`. The export is a snapshot,
   not an automatic cross-repository synchronisation.
 - The 67 source blobs at `src/pneumos.rs` and under `src/pneumos/` and the two empirical tyre modules
   (`src/principia.rs`, `src/lentus.rs`) match the source commit exactly.
